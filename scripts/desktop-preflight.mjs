@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "..");
+const require = createRequire(import.meta.url);
 
 const checks = [
 	{
@@ -47,8 +49,13 @@ checks.push({
 	ok: commandAvailable("rustc"),
 });
 checks.push({
-	name: "Cargo Tauri CLI available",
-	ok: commandAvailable("cargo", ["tauri", "--version"]),
+	name: "Tauri CLI available",
+	ok: commandAvailable(process.execPath, [require.resolve("@tauri-apps/cli/tauri.js"), "--version"]),
+});
+checks.push({
+	name: "Windows x64 Node.js available for bundling",
+	ok: process.platform === "win32" && process.arch === "x64" &&
+		existsSync(path.join(repoRoot, "node_modules", "node-win-x64", "bin", "node.exe")),
 });
 checks.push({
 	name: "Cargo audit CLI available",

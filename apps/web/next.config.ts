@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 function getContentSecurityPolicy() {
@@ -25,6 +26,7 @@ const contentSecurityPolicy = getContentSecurityPolicy();
 const nextConfig: NextConfig = {
 	reactStrictMode: true,
 	output: "standalone",
+	outputFileTracingRoot: path.resolve(__dirname, "../.."),
 	async headers() {
 		return [
 			{

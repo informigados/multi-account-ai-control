@@ -107,6 +107,7 @@ export async function GET(request: NextRequest) {
 	);
 	const settings = await collectInBatches((cursor) =>
 		db.appSetting.findMany({
+			where: { key: { not: "app.backup_schedule_log" } },
 			orderBy: { id: "asc" },
 			take: 500,
 			...(cursor

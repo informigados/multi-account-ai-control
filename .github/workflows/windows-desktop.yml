@@ -1,0 +1,82 @@
+name: Windows desktop release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: rustup update stable --no-self-update
+      - run: cargo install cargo-audit --locked
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run desktop:release
+      - name: Verify installed application and desktop shortcut
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem releases/desktop -Recurse -Filter '*-setup.exe' | Select-Object -First 1
+          if (!$installer) { throw 'Installer was not produced' }
+          $installPath = Join-Path $env:RUNNER_TEMP 'maac-smoke'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru -WindowStyle Hidden
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Multi Account AI Control.lnk'
+          if (!(Test-Path -LiteralPath $shortcut)) { throw 'Desktop shortcut missing' }
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+          if (!(Test-Path -LiteralPath $target) -or (Split-Path $target) -ne $installPath) { throw 'Desktop shortcut has the wrong target' }
+          $application = Start-Process -FilePath $target -PassThru -WindowStyle Hidden
+          try {
+            $health = $null
+            foreach ($attempt in 1..60) {
+              try { $health = Invoke-RestMethod 'http://127.0.0.1:4173/api/health' -TimeoutSec 2 } catch {}
+              if ($health.status -eq 'ok') { break }
+              Start-Sleep -Seconds 1
+            }
+            if ($health.status -ne 'ok') { throw 'Installed application did not start' }
+          } finally {
+            if (!$application.HasExited) { $null = $application.CloseMainWindow(); $null = $application.WaitForExit(10000) }
+          }
+          $uninstall = Start-Process -FilePath (Join-Path $installPath 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $shortcut)) { throw 'Uninstall did not remove the desktop shortcut' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maac-windows-x64
+          path: |
+            releases/desktop/**/*-setup.exe
+            releases/desktop/**/SHA256SUMS.txt
+            releases/desktop/**/release-manifest.json
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: maac-windows-x64
+          path: artifacts
+      - name: Publish the verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./desktop/tauri/src-tauri/tauri.conf.json').version")"
+          test "$RELEASE_TAG" = "v$version"
+          installer="$(find artifacts -name '*-setup.exe' -type f)"
+          checksum="$(find artifacts -name 'SHA256SUMS.txt' -type f)"
+          manifest="$(find artifacts -name 'release-manifest.json' -type f)"
+          gh release create "$RELEASE_TAG" "$installer" "$checksum" "$manifest" --verify-tag --generate-notes --title "Multi Account AI Control $RELEASE_TAG"

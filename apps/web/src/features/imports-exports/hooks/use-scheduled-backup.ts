@@ -4,17 +4,15 @@
  * useScheduledBackup
  *
  * Client-side hook that automatically creates a backup at a configured
- * interval while the app is open. This is the web-mode equivalent of the
- * Tauri daemon scheduled backup.
+ * interval while the Data page is open in a signed-in session.
  *
  * Behaviour:
- *  - Reads retentionDays from /api/settings/quota-config (falls back to 7)
  *  - On mount: checks if last backup was more than `intervalHours` ago.
  *    If so, creates one immediately.
  *  - Then sets up an interval timer to create backups every `intervalHours`.
  *  - On unmount: clears the interval.
  *
- * The backup is created via POST /api/export/backup (full JSON export) and
+ * The encrypted backup is created via GET /api/export/backup and
  * then registered via POST /api/export/backup/schedule (metadata log entry).
  *
  * Usage:
@@ -64,16 +62,19 @@ export function useScheduledBackup({
 
 		try {
 			// Step 1: Export full backup payload
-			const exportRes = await fetch("/api/export/json");
+			const exportRes = await fetch("/api/export/backup");
 			if (!exportRes.ok) return;
 			const payload = await exportRes.text();
+			const { payloadChecksum } = JSON.parse(payload) as {
+				payloadChecksum: string;
+			};
 
 			// Step 2: Register the backup in the schedule log
 			const label = `Auto-backup ${new Date().toLocaleDateString("pt-BR")}`;
 			const schedRes = await fetch("/api/export/backup/schedule", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ label, payload }),
+				body: JSON.stringify({ label, payload, checksum: payloadChecksum }),
 			});
 			if (!schedRes.ok) return;
 

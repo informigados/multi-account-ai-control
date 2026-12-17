@@ -1,3 +1,4 @@
+import { APP_VERSION } from "@/lib/app-version";
 import type { AppLocale } from "@/lib/i18n";
 import { getDictionary } from "@/lib/i18n";
 
@@ -8,7 +9,6 @@ type SiteFooterProps = {
 export function SiteFooter({ locale }: SiteFooterProps) {
 	const t = getDictionary(locale);
 	const year = new Date().getFullYear();
-	const version = "1.2.0";
 
 	return (
 		<footer className="mt-8 border-t border-border/50 bg-card/40 px-6 py-6 backdrop-blur-sm">
@@ -19,7 +19,7 @@ export function SiteFooter({ locale }: SiteFooterProps) {
 						•
 					</span>
 					<span className="rounded border border-border/60 bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]">
-						v{version}
+						v{APP_VERSION}
 					</span>
 				</p>
 				<p>

@@ -38,15 +38,21 @@ export default async function LoginPage() {
 	const t = getDictionary(locale);
 
 	return (
-		<main className="grid min-h-screen place-items-center px-6">
+		<main className="grid min-h-svh place-items-center px-4 py-8">
 			<div className="w-full max-w-md rounded-2xl border border-border bg-card/90 p-6 shadow-lg backdrop-blur md:p-8">
-				<div className="mb-6 flex items-start justify-between">
-					<div>
-						<p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-							{t.login.localAuth}
-						</p>
-						<h1 className="mt-2 text-2xl font-semibold">{t.login.title}</h1>
-					</div>
+				<div className="mb-5 flex items-start justify-between gap-4">
+					<h1>
+						<img
+							src="/brand/logo.svg"
+							alt={t.login.title}
+							className="h-11 w-auto max-w-full dark:hidden"
+						/>
+						<img
+							src="/brand/logo-dark.svg"
+							alt={t.login.title}
+							className="hidden h-11 w-auto max-w-full dark:block"
+						/>
+					</h1>
 					<ThemeToggle />
 				</div>
 

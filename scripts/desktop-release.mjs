@@ -101,10 +101,10 @@ async function ensureDirectory(directoryPath) {
 	await mkdir(directoryPath, { recursive: true });
 }
 
-async function copyAndIndexArtifacts(sourceFiles, destinationRoot, sourceRoot) {
+async function copyAndIndexArtifacts(sourceFiles, destinationRoot) {
 	const artifactEntries = [];
 	for (const sourceFile of sourceFiles) {
-		const relativePath = path.relative(sourceRoot, sourceFile);
+		const relativePath = path.basename(sourceFile);
 		const destination = path.join(destinationRoot, relativePath);
 		await ensureDirectory(path.dirname(destination));
 		await copyFile(sourceFile, destination);
@@ -138,10 +138,14 @@ async function main() {
 	}
 
 	if (!bundleOnly && !skipTests) {
+		runOrThrow("npm", ["run", "lint"], repoRoot);
 		runOrThrow("npm", ["run", "test:critical"], repoRoot);
 	}
 
-	runOrThrow("cargo", ["tauri", "build"], tauriSrcRoot);
+	runOrThrow("npm", ["exec", "--", "tauri", "build", "--ci", "--", "--locked"], tauriSrcRoot);
+	if (!bundleOnly && !skipTests) {
+		runOrThrow(process.execPath, ["scripts/test-desktop-runtime.mjs"], repoRoot);
+	}
 
 	if (!existsSync(bundleOutputRoot)) {
 		throw new Error(`Bundle output directory not found: ${bundleOutputRoot}`);
@@ -153,12 +157,14 @@ async function main() {
 	await ensureDirectory(releaseDir);
 
 	const allFiles = await collectFilesRecursive(bundleOutputRoot);
-	const artifactFiles = allFiles.filter(isReleaseArtifact);
+	const artifactFiles = allFiles.filter((file) =>
+		isReleaseArtifact(file) && path.basename(file).endsWith(`_${version}_x64-setup.exe`),
+	);
 	if (artifactFiles.length === 0) {
 		throw new Error("No desktop artifacts found in Tauri bundle output.");
 	}
 
-	const artifacts = await copyAndIndexArtifacts(artifactFiles, releaseDir, bundleOutputRoot);
+	const artifacts = await copyAndIndexArtifacts(artifactFiles, releaseDir);
 	const checksumsPath = await writeChecksums(releaseDir, artifacts);
 	const manifestPath = await writeManifest(releaseDir, {
 		version,

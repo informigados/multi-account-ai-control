@@ -13,11 +13,6 @@ const PROTECTED_PREFIXES = [
 ];
 
 /**
- * Public paths that authenticated users should be redirected *away* from.
- */
-const GUEST_ONLY_PATHS = ["/login"];
-
-/**
  * Paths that are always public — even for unauthenticated requests.
  * Includes both exact paths and prefix matches (/reset-password/*).
  */
@@ -45,6 +40,12 @@ function isProtectedPath(pathname: string) {
 
 export function proxy(request: NextRequest) {
 	const { pathname } = request.nextUrl;
+	if (
+		process.env.MAAC_DESKTOP_TOKEN &&
+		request.headers.get("host") !== `127.0.0.1:${process.env.PORT}`
+	) {
+		return new NextResponse(null, { status: 421 });
+	}
 
 	// Let Next.js internals and API routes pass through.
 	if (pathname.startsWith("/api") || pathname.startsWith("/_next")) {
@@ -54,11 +55,6 @@ export function proxy(request: NextRequest) {
 	const hasSessionCookie = Boolean(
 		request.cookies.get(SESSION_COOKIE_NAME)?.value,
 	);
-
-	// Redirect authenticated users away from login.
-	if (GUEST_ONLY_PATHS.includes(pathname) && hasSessionCookie) {
-		return NextResponse.redirect(new URL("/", request.url));
-	}
 
 	// Redirect unauthenticated users away from protected routes.
 	if (isProtectedPath(pathname) && !hasSessionCookie) {

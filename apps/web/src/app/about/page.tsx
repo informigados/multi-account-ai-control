@@ -1,6 +1,7 @@
 import { AppShellHeader } from "@/components/app-shell-header";
 import { PageGuide } from "@/components/page-guide";
 import { SystemHealthPanel } from "@/features/settings/components/system-health-panel";
+import { APP_VERSION } from "@/lib/app-version";
 import { getServerSessionUser } from "@/lib/auth/require-auth";
 import { getDictionary, pickLocaleText } from "@/lib/i18n";
 import {
@@ -23,7 +24,7 @@ export default async function AboutPage() {
 	const text = (pt: string, en: string, es?: string, zhCN?: string) =>
 		pickLocaleText(user.locale, { pt, en, es, zhCN });
 
-	const version = "1.2.0";
+	const version = APP_VERSION;
 	const lastReview = "2026-04-15";
 
 	const ui = {
@@ -279,6 +280,7 @@ export default async function AboutPage() {
 						<article className="card-hover rounded-lg border border-border bg-background/60 p-4">
 							<div className="flex items-center gap-3">
 								<Image
+									unoptimized
 									src="/authors/informigados.webp"
 									alt="INformigados"
 									width={56}
@@ -312,6 +314,7 @@ export default async function AboutPage() {
 						<article className="card-hover rounded-lg border border-border bg-background/60 p-4">
 							<div className="flex items-center gap-3">
 								<Image
+									unoptimized
 									src="/authors/alex-brito-dev.webp"
 									alt="Alex Brito"
 									width={56}

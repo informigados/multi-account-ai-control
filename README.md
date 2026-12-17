@@ -1,12 +1,17 @@
 # 🎛️ Multi Account AI Control
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/logo-dark.svg">
+  <img alt="Multi Account AI Control" src="apps/web/public/brand/logo.svg" width="234">
+</picture>
+
 A local-first dashboard for managing AI provider accounts with usage tracking, audit history, and encrypted backup and restore.
 
 ![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=000)
 ![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma&logoColor=white)
-[![Release](https://img.shields.io/badge/release-1.2.0-blue)](https://github.com/informigados/multi-account-ai-control/releases)
+[![Release](https://img.shields.io/github/v/release/informigados/multi-account-ai-control)](https://github.com/informigados/multi-account-ai-control/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ## ✨ Current Capabilities
@@ -36,7 +41,17 @@ The system runs in two modes:
 | Mode | How to run |
 |---|---|
 | **Web (dev/server)** | `npm run dev` or any server via PowerShell |
-| **Desktop (installable)** | Install the `.msi` / `.exe` from `releases/desktop/` |
+| **Desktop (installable)** | Download the Windows x64 `-setup.exe` from [GitHub Releases](https://github.com/informigados/multi-account-ai-control/releases) |
+
+### Install on Windows
+
+1. Run the setup executable. It installs for your Windows user and adds a desktop shortcut.
+2. Open **Multi Account AI Control** from the desktop or Start menu. On first launch, create the local `admin` password and sign in.
+3. The installer includes Node.js. It uses the Microsoft Edge WebView2 Runtime, which the installer can download when needed.
+
+The database and encryption keys are stored in `%LOCALAPPDATA%\com.multiaccountaicontrol.desktop`. Keep both when copying an installation or restoring its data.
+
+To build on Windows x64, install the Visual Studio C++ build tools, Windows SDK, and Rust MSVC toolchain. Run `npm ci`, `npm run db:generate`, and `npm run desktop:release` from the repository root. The setup executable and SHA-256 checksums are written to `releases/desktop/`.
 
 Some features **only work in the installable desktop app** because they require native OS access (file system, notifications, etc.) that a web server cannot provide:
 
@@ -52,13 +67,13 @@ Some features **only work in the installable desktop app** because they require 
 | Account groups / folders | ✅ |
 | Import JSON/CSV (manual paste) | ✅ |
 | Export JSON / encrypted backup | ✅ |
-| Automated backup (Windows Task Scheduler script) | ✅ Manual setup via `scripts/register-backup-scheduler.ps1` |
+| Automatic backup | Runs from the signed-in Data page while it is open |
 | Audit logs, notes, account detail workspace | ✅ |
 | Multi-language UI | ✅ |
 | Password reset by email (requires SMTP config) | ✅ |
 | Idle-lock screen (configurable timeout) | ✅ |
 
-### 🔒 Desktop executable only (`.msi` / `.exe`)
+### 🔒 Desktop executable only
 
 | Feature | Why it requires desktop | Status |
 |---|---|---|
@@ -72,53 +87,9 @@ Some features **only work in the installable desktop app** because they require 
 
 ---
 
-## ♻️ Automatic Backup by Environment (Current System)
+## ♻️ Backups
 
-The current automatic backup daemon is implemented via **Windows Task Scheduler**:
-
-- Script: `scripts/register-backup-scheduler.ps1`
-- Task name: `\MAAC\MAAC-AutoBackup`
-- Endpoint called by the task: `POST /api/export/backup/schedule`
-- Requires running PowerShell **as Administrator** when registering/removing the task
-
-### Web Mode (Next.js server)
-
-Use this when running with `npm run dev` / `npm run start`:
-
-```powershell
-# Example for local web server on port 3000, daily at 02:00
-.\scripts\register-backup-scheduler.ps1 -Hour 2 -Protocol http -ServerHost localhost -Port 3000
-```
-
-If your web server uses another host/port/protocol, pass those values explicitly.
-
-### Desktop Executable Mode (`.msi` / `.exe`)
-
-Use this when the desktop runtime exposes the local API on the default port:
-
-```powershell
-# Default desktop endpoint: http://localhost:4173
-.\scripts\register-backup-scheduler.ps1
-
-# Custom hour example
-.\scripts\register-backup-scheduler.ps1 -Hour 2
-```
-
-### Remove / Reconfigure
-
-```powershell
-# Remove scheduled task
-.\scripts\register-backup-scheduler.ps1 -Remove
-```
-
-Then register again with the new parameters.
-
-### Notes
-
-- The backup task runs without keeping the desktop window open.
-- The target API must be reachable at execution time, otherwise backup will fail.
-- Optional token auth is supported via `MAAC_BACKUP_TOKEN` environment variable.
-- Security hardening protects the generated task script file on disk; environment variables remain visible to processes in the same user/task context.
+Use **Data → Backups** to export a backup, restore it, or schedule backups while the Data page stays open in your signed-in session. Download encrypted backups to keep copies outside the live database.
 
 ---
 
@@ -147,7 +118,7 @@ You can still create and manage additional users from the **Settings** page (adm
 
 ### 1) Prerequisites
 
-- Node.js 20+
+- Node.js 24 LTS
 - npm 10+
 
 ### 2) Configure environment

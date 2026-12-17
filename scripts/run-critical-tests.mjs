@@ -1,16 +1,20 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "..");
-const testDbPath = path.join(repoRoot, "prisma", "test.db");
-
-if (existsSync(testDbPath)) {
-	rmSync(testDbPath);
-}
+const testRoot = mkdtempSync(path.join(tmpdir(), "maac-critical-"));
+const testDbPath = path.join(testRoot, "test.db");
 
 const env = {
 	...process.env,
@@ -20,8 +24,7 @@ const env = {
 		process.env.APP_MASTER_KEY ??
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 	SESSION_SECRET:
-		process.env.SESSION_SECRET ??
-		"test-session-secret-with-at-least-32-chars",
+		process.env.SESSION_SECRET ?? "test-session-secret-with-at-least-32-chars",
 };
 
 function runOrThrow(command, commandArgs, cwd, commandEnv) {
@@ -75,23 +78,33 @@ if (migrationFiles.length === 0) {
 }
 
 const prisma = new PrismaClient();
-for (const migrationFile of migrationFiles) {
-	const sqlContent = readFileSync(migrationFile, "utf8");
-	const statements = sqlContent
-		.split(/;\s*\r?\n/g)
-		.map((statement) =>
-			statement
-				.split(/\r?\n/g)
-				.filter((line) => !line.trimStart().startsWith("--"))
-				.join("\n")
-				.trim(),
-		)
-		.filter((statement) => statement.length > 0);
+try {
+	for (const migrationFile of migrationFiles) {
+		const sqlContent = readFileSync(migrationFile, "utf8");
+		const statements = sqlContent
+			.split(/;\s*\r?\n/g)
+			.map((statement) =>
+				statement
+					.split(/\r?\n/g)
+					.filter((line) => !line.trimStart().startsWith("--"))
+					.join("\n")
+					.trim(),
+			)
+			.filter((statement) => statement.length > 0);
 
-	for (const statement of statements) {
-		await prisma.$executeRawUnsafe(statement);
+		for (const statement of statements) {
+			await prisma.$executeRawUnsafe(statement);
+		}
 	}
-}
-await prisma.$disconnect();
+	await prisma.$disconnect();
 
-runOrThrow("npm", ["--workspace", "apps/web", "run", "test:run"], repoRoot, env);
+	runOrThrow(
+		"npm",
+		["--workspace", "apps/web", "run", "test:run"],
+		repoRoot,
+		env,
+	);
+} finally {
+	await prisma.$disconnect();
+	rmSync(testRoot, { recursive: true, force: true });
+}

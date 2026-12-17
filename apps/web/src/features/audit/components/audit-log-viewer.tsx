@@ -212,8 +212,15 @@ export function AuditLogViewer({
 	const [hasNext, setHasNext] = useState(false);
 	const currentCursor = cursorStack[page - 1] ?? null;
 
+	const resetPagination = useCallback(() => {
+		setPage(1);
+		setCursorStack([null]);
+		setHasNext(false);
+	}, []);
+
 	const applyPeriodPreset = useCallback(
 		(preset: "24h" | "7d" | "30d" | "clear") => {
+			resetPagination();
 			if (preset === "clear") {
 				setDateFrom("");
 				setDateTo("");
@@ -234,7 +241,7 @@ export function AuditLogViewer({
 			setDateFrom(toInputDateTimeValue(from));
 			setDateTo(toInputDateTimeValue(now));
 		},
-		[],
+		[resetPagination],
 	);
 
 	const buildQuery = useCallback(
@@ -254,12 +261,14 @@ export function AuditLogViewer({
 	);
 
 	const loadLogs = useCallback(
-		async (cursor?: string | null) => {
+		async (cursor?: string | null, signal?: AbortSignal) => {
 			setIsLoading(true);
 			setFeedback(null);
 
 			try {
-				const response = await fetch(`/api/logs?${buildQuery(cursor)}`);
+				const response = await fetch(`/api/logs?${buildQuery(cursor)}`, {
+					signal,
+				});
 				if (!response.ok) {
 					throw new Error(
 						await parseApiErrorResponse(response, ui.failedLoadLogs),
@@ -281,27 +290,22 @@ export function AuditLogViewer({
 					});
 				}
 			} catch (error) {
+				if (signal?.aborted) return;
 				setFeedback({
 					type: "error",
 					message: error instanceof Error ? error.message : ui.failedLoadLogs,
 				});
 			} finally {
-				setIsLoading(false);
+				if (!signal?.aborted) setIsLoading(false);
 			}
 		},
 		[buildQuery, page, ui.failedLoadLogs],
 	);
 
-	// Reset to page 1 whenever filters change
 	useEffect(() => {
-		setPage(1);
-		setCursorStack([null]);
-		setHasNext(false);
-	}, [search, eventType, entityType, dateFrom, dateTo, limit]);
-
-	// Fetch whenever page or cursor changes
-	useEffect(() => {
-		void loadLogs(currentCursor);
+		const request = new AbortController();
+		void loadLogs(currentCursor, request.signal);
+		return () => request.abort();
 	}, [loadLogs, currentCursor]);
 
 	function goNext() {
@@ -313,12 +317,6 @@ export function AuditLogViewer({
 	function goToPage(p: number) {
 		if (p >= 1 && p <= cursorStack.length) setPage(p);
 	}
-	function resetAll() {
-		setPage(1);
-		setCursorStack([null]);
-		setHasNext(false);
-	}
-
 	return (
 		<section className={compact ? "space-y-3" : "space-y-4"}>
 			<div className="flex flex-wrap items-center justify-between gap-3">
@@ -381,21 +379,30 @@ export function AuditLogViewer({
 				<div className="grid gap-2 md:grid-cols-6">
 					<input
 						value={search}
-						onChange={(event) => setSearch(event.target.value)}
+						onChange={(event) => {
+							setSearch(event.target.value);
+							resetPagination();
+						}}
 						placeholder={ui.searchPlaceholder}
 						aria-label={ui.searchAria}
 						className="h-9 rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
 					/>
 					<input
 						value={eventType}
-						onChange={(event) => setEventType(event.target.value)}
+						onChange={(event) => {
+							setEventType(event.target.value);
+							resetPagination();
+						}}
 						placeholder={ui.eventTypePlaceholder}
 						aria-label={ui.eventTypeAria}
 						className="h-9 rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
 					/>
 					<input
 						value={entityType}
-						onChange={(event) => setEntityType(event.target.value)}
+						onChange={(event) => {
+							setEntityType(event.target.value);
+							resetPagination();
+						}}
 						placeholder={ui.entityTypePlaceholder}
 						aria-label={ui.entityTypeAria}
 						className="h-9 rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
@@ -403,7 +410,10 @@ export function AuditLogViewer({
 					/>
 					<select
 						value={limit}
-						onChange={(event) => setLimit(Number(event.target.value))}
+						onChange={(event) => {
+							setLimit(Number(event.target.value));
+							resetPagination();
+						}}
 						aria-label={ui.pageSizeAria}
 						className="h-9 rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
 					>
@@ -415,14 +425,20 @@ export function AuditLogViewer({
 					<input
 						type="datetime-local"
 						value={dateFrom}
-						onChange={(event) => setDateFrom(event.target.value)}
+						onChange={(event) => {
+							setDateFrom(event.target.value);
+							resetPagination();
+						}}
 						className="h-9 rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
 						aria-label={ui.fromDateAria}
 					/>
 					<input
 						type="datetime-local"
 						value={dateTo}
-						onChange={(event) => setDateTo(event.target.value)}
+						onChange={(event) => {
+							setDateTo(event.target.value);
+							resetPagination();
+						}}
 						className="h-9 rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
 						aria-label={ui.toDateAria}
 					/>
@@ -507,7 +523,7 @@ export function AuditLogViewer({
 								if (!initialEntityType) {
 									setEntityType("");
 								}
-								resetAll();
+								resetPagination();
 							}}
 						>
 							{ui.clearFilters}

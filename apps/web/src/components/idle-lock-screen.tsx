@@ -27,7 +27,12 @@ const defaultIdleLockConfig: IdleLockConfig = {
 };
 
 function isProtectedPath(pathname: string) {
-	return pathname !== "/login" && pathname !== "/reset-password";
+	return (
+		pathname !== "/login" &&
+		pathname !== "/desktop-setup" &&
+		pathname !== "/reset-password" &&
+		!pathname.startsWith("/reset-password/")
+	);
 }
 
 function normalizeIdleLockConfig(value: unknown): IdleLockConfig {

@@ -134,17 +134,13 @@ function ensureCargoAuditAvailable() {
 function runCargoAudit() {
 	console.log("\n[security] Running cargo audit (Rust dependencies)...");
 	ensureCargoAuditAvailable();
-	const result = run("cargo", ["audit", "--json"], tauriSrcRoot, {
+	const result = run("cargo", ["audit", "--target-os", "windows", "--json"], tauriSrcRoot, {
 		printOutput: false,
 	});
-	if (result.status !== 0) {
-		throw new Error("cargo audit detected vulnerable Rust dependencies.");
-	}
 
 	const raw = `${result.stdout ?? ""}`.trim();
 	if (!raw) {
-		console.log("[security] cargo audit completed with no report output.");
-		return;
+		throw new Error(`cargo audit returned no report. ${result.stderr?.trim() ?? ""}`);
 	}
 
 	let report;
@@ -159,10 +155,14 @@ function runCargoAudit() {
 			? report.vulnerabilities.count
 			: 0;
 	if (vulnerabilityCount > 0) {
+		const findings = report.vulnerabilities.list.map(({ advisory, package: crate }) =>
+			`${crate.name}@${crate.version} (${advisory.id})`,
+		);
 		throw new Error(
-			`cargo audit detected ${vulnerabilityCount} Rust vulnerability(ies).`,
+			`cargo audit detected ${vulnerabilityCount} Rust vulnerability(ies): ${findings.join(", ")}`,
 		);
 	}
+	if (result.status !== 0) throw new Error(`cargo audit failed. ${result.stderr?.trim() ?? ""}`);
 
 	const warningGroups =
 		report?.warnings && typeof report.warnings === "object"

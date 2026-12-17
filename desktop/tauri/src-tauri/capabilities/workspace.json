@@ -1,0 +1,13 @@
+{
+  "identifier": "workspace",
+  "description": "Native integrations for the local MAAC workspace",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:4173/*"]
+  },
+  "permissions": [
+    "allow-detect-local-accounts",
+    "allow-detect-multiple-local-accounts",
+    "allow-send-quota-alert"
+  ]
+}

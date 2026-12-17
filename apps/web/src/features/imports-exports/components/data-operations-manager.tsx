@@ -580,7 +580,7 @@ export function DataOperationsManager({ locale }: DataOperationsManagerProps) {
 				</div>
 			</article>
 
-			<div className="grid gap-5 xl:grid-cols-2">
+			<div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
 				<article className="rounded-xl border border-border bg-card/80 p-5 shadow-sm backdrop-blur">
 					<h2 className="text-lg font-semibold">{ui.importJson}</h2>
 					<p className="mt-1 text-sm text-muted-foreground">
@@ -595,7 +595,7 @@ export function DataOperationsManager({ locale }: DataOperationsManagerProps) {
 						className="mt-3 min-h-40 w-full rounded-md border border-border bg-card px-3 py-2 font-mono text-xs outline-none ring-primary transition focus:ring-2 sm:min-h-48 lg:min-h-56"
 						placeholder='{"providers":[],"accounts":[],"usageSnapshots":[]}'
 					/>
-					<div className="mt-3 flex justify-end gap-2">
+					<div className="mt-3 flex flex-wrap justify-end gap-2">
 						<Button
 							variant="outline"
 							onClick={() => setJsonImportText("")}
@@ -623,7 +623,7 @@ export function DataOperationsManager({ locale }: DataOperationsManagerProps) {
 						className="mt-3 min-h-40 w-full rounded-md border border-border bg-card px-3 py-2 font-mono text-xs outline-none ring-primary transition focus:ring-2 sm:min-h-48 lg:min-h-56"
 						placeholder="providerName,displayName,identifier,status,tags"
 					/>
-					<div className="mt-3 flex justify-end gap-2">
+					<div className="mt-3 flex flex-wrap justify-end gap-2">
 						<Button
 							variant="outline"
 							onClick={() => setCsvImportText("")}

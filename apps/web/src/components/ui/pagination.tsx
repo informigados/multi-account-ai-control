@@ -140,6 +140,7 @@ export function PaginationBar({
 		const end = Math.min(totalPagesSeen, start + maxVisible - 1);
 		visiblePages = Array.from({ length: end - start + 1 }, (_, i) => start + i);
 	}
+	const lastVisiblePage = visiblePages.at(-1);
 
 	return (
 		<nav
@@ -185,19 +186,14 @@ export function PaginationBar({
 			))}
 
 			{/* Last page + ellipsis */}
-			{visiblePages.at(-1) !== undefined &&
-				visiblePages.at(-1)! < totalPagesSeen && (
-					<>
-						{visiblePages.at(-1)! < totalPagesSeen - 1 && (
-							<span className="px-1 text-xs text-muted-foreground">…</span>
-						)}
-						<PageButton
-							p={totalPagesSeen}
-							current={page}
-							onClick={onGoToPage}
-						/>
-					</>
-				)}
+			{lastVisiblePage !== undefined && lastVisiblePage < totalPagesSeen && (
+				<>
+					{lastVisiblePage < totalPagesSeen - 1 && (
+						<span className="px-1 text-xs text-muted-foreground">…</span>
+					)}
+					<PageButton p={totalPagesSeen} current={page} onClick={onGoToPage} />
+				</>
+			)}
 
 			{/* Next */}
 			<button

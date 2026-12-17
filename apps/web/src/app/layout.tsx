@@ -1,17 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/space-grotesk";
 import "./globals.css";
 import { IdleLockScreen } from "@/components/idle-lock-screen";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getRequestLocale } from "@/lib/auth/locale";
 import { toHtmlLang } from "@/lib/i18n";
-import { Space_Grotesk } from "next/font/google";
-
-const spaceGrotesk = Space_Grotesk({
-	subsets: ["latin"],
-	variable: "--font-space-grotesk",
-	display: "swap",
-});
 
 export const metadata: Metadata = {
 	title: "Multi Account AI Control",
@@ -38,8 +32,12 @@ export default async function RootLayout({
 	const locale = await getRequestLocale();
 
 	return (
-		<html lang={toHtmlLang(locale)} data-scroll-behavior="smooth" suppressHydrationWarning>
-			<body className={spaceGrotesk.variable}>
+		<html
+			lang={toHtmlLang(locale)}
+			data-scroll-behavior="smooth"
+			suppressHydrationWarning
+		>
+			<body>
 				<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
 					<div className="flex min-h-screen flex-col">
 						<div className="flex-1">{children}</div>

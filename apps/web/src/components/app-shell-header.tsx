@@ -84,11 +84,18 @@ export function AppShellHeader({
 		};
 
 		window.addEventListener("keydown", onKeyDown);
+		const desktop = window.matchMedia("(min-width: 1024px)");
+		const onDesktop = (event: MediaQueryListEvent) => {
+			if (event.matches) setMenuOpen(false);
+		};
+		desktop.addEventListener("change", onDesktop);
+		const previousOverflow = document.body.style.overflow;
 		document.body.style.overflow = "hidden";
 
 		return () => {
 			window.removeEventListener("keydown", onKeyDown);
-			document.body.style.overflow = "";
+			desktop.removeEventListener("change", onDesktop);
+			document.body.style.overflow = previousOverflow;
 		};
 	}, [menuOpen]);
 
@@ -99,14 +106,17 @@ export function AppShellHeader({
 						<button
 							type="button"
 							aria-label={t.shell.actions.closeMenu}
-							className="fixed inset-0 z-[90] bg-black/45 md:hidden"
+							className="fixed inset-0 z-[90] bg-black/45 lg:hidden"
 							onClick={() => setMenuOpen(false)}
 						/>
-						<aside className="fixed inset-y-0 right-0 z-[100] w-[min(82vw,340px)] max-w-full overflow-y-auto border-l border-border bg-card p-5 shadow-2xl md:hidden">
+						<aside
+							id="mobile-workspace-navigation"
+							className="fixed inset-y-0 right-0 z-[100] w-[min(82vw,340px)] max-w-full overflow-y-auto border-l border-border bg-card p-5 shadow-2xl lg:hidden"
+						>
 							<div className="flex items-center justify-between">
 								<div className="flex items-center gap-2">
 									<img
-										src="/favicon.svg"
+										src="/brand/mark.svg"
 										alt="Multi Account AI Control"
 										className="h-5 w-5 shrink-0"
 									/>
@@ -164,21 +174,25 @@ export function AppShellHeader({
 			<header className="sticky top-0 z-40 rounded-xl border border-border bg-card/90 shadow-sm backdrop-blur-md">
 				{/* Top row: logo + user + actions */}
 				<div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
-					<div className="flex items-center gap-2.5">
+					<Link
+						href="/"
+						className="min-w-0 shrink-0"
+						aria-label={t.shell.productName}
+					>
 						<img
-							src="/favicon.svg"
-							alt="Multi Account AI Control"
-							className="h-6 w-6 shrink-0"
+							src="/brand/logo.svg"
+							alt=""
+							className="h-8 w-auto dark:hidden"
 						/>
-						<div className="hidden sm:block">
-							<p className="text-xs font-semibold uppercase tracking-[0.2em] text-foreground/80">
-								{t.shell.productName}
-							</p>
-						</div>
-					</div>
+						<img
+							src="/brand/logo-dark.svg"
+							alt=""
+							className="hidden h-8 w-auto dark:block"
+						/>
+					</Link>
 
 					{/* Desktop: user chip + search + actions */}
-					<div className="hidden items-center gap-2 md:flex">
+					<div className="hidden items-center gap-2 lg:flex">
 						<span className="rounded-md border border-border bg-muted/60 px-3 py-1 text-xs font-medium text-muted-foreground">
 							{t.shell.loggedInAs}{" "}
 							<span className="font-semibold text-foreground">{username}</span>
@@ -218,10 +232,14 @@ export function AppShellHeader({
 					</div>
 
 					{/* Mobile: theme + hamburger */}
-					<div className="flex items-center gap-2 md:hidden">
+					<div className="flex items-center gap-2 lg:hidden">
 						<ThemeToggle />
 						<button
 							type="button"
+							aria-expanded={menuOpen}
+							aria-controls={
+								menuOpen ? "mobile-workspace-navigation" : undefined
+							}
 							aria-label={
 								menuOpen ? t.shell.actions.closeMenu : t.shell.actions.openMenu
 							}
@@ -254,7 +272,7 @@ export function AppShellHeader({
 
 				{/* Desktop nav — underline style */}
 				<nav
-					className="mt-1 hidden gap-0.5 px-3 pb-0 md:flex"
+					className="mt-1 hidden gap-0.5 px-3 pb-0 lg:flex"
 					aria-label="Main navigation"
 				>
 					{navItems.map((item) => {

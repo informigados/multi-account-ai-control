@@ -1,23 +1,71 @@
-/**
- * GET /api/auth/desktop-init
- *
- * Desktop-only initialisation endpoint called by the Tauri shell on every
- * app launch (via window.location.replace).  It unconditionally expires the
- * session cookie so the user always lands on the login page with a clean
- * slate, preventing stale cookies from silently auto-routing to the
- * dashboard and producing the "blank page / flickering" symptom.
- */
+import { timingSafeEqual } from "node:crypto";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
-import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { hashPassword } from "@/lib/security/password";
+import { userCreateSchema } from "@/schemas/user";
 import { cookies } from "next/headers";
+import { type NextRequest, NextResponse } from "next/server";
 
-export async function GET() {
-	const jar = await cookies();
+function validLaunchToken(request: NextRequest) {
+	const expected = process.env.MAAC_DESKTOP_TOKEN;
+	const supplied = request.headers.get("x-maac-launch-token");
+	return Boolean(
+		expected &&
+			/^[a-f0-9]{64}$/.test(expected) &&
+			supplied &&
+			/^[a-f0-9]{64}$/.test(supplied) &&
+			timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)),
+	);
+}
 
-	// Expire the session cookie if one exists.
-	if (jar.has(SESSION_COOKIE_NAME)) {
-		jar.delete(SESSION_COOKIE_NAME);
+export async function GET(request: NextRequest) {
+	if (!process.env.MAAC_DESKTOP_TOKEN)
+		return new NextResponse(null, { status: 404 });
+	if (request.nextUrl.searchParams.has("ready")) {
+		return new NextResponse(null, {
+			status: 204,
+			headers: { "x-maac-ready": process.env.MAAC_DESKTOP_READY_ID ?? "" },
+		});
 	}
 
-	redirect("/login");
+	const jar = await cookies();
+	jar.delete(SESSION_COOKIE_NAME);
+	return new NextResponse(null, {
+		status: 303,
+		headers: { Location: "/login" },
+	});
+}
+
+export async function POST(request: NextRequest) {
+	if (!validLaunchToken(request))
+		return new NextResponse(null, { status: 403 });
+
+	const body = await request.json().catch(() => null);
+	const parsed = userCreateSchema.safeParse({
+		username: "admin",
+		email: body?.email,
+		password: body?.password,
+		locale: body?.locale,
+	});
+	if (!parsed.success || Buffer.byteLength(parsed.data.password) > 72) {
+		return new NextResponse(null, { status: 400 });
+	}
+
+	const passwordHash = await hashPassword(parsed.data.password);
+	const created = await db.$transaction(async (transaction) => {
+		if (await transaction.user.findFirst({ select: { id: true } }))
+			return false;
+		await transaction.user.create({
+			data: {
+				username: "admin",
+				email: parsed.data.email.toLowerCase(),
+				locale: parsed.data.locale,
+				passwordHash,
+				role: "admin",
+				isSystemAdmin: true,
+			},
+		});
+		return true;
+	});
+	return new NextResponse(null, { status: created ? 201 : 409 });
 }

@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Multi Account AI Control",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "identifier": "com.multiaccountaicontrol.desktop",
   "build": {
-    "beforeDevCommand": "npm --prefix ../.. run dev",
-    "beforeBuildCommand": "npm --prefix ../.. run desktop:prepare-runtime",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run desktop:prepare-runtime",
     "devUrl": "http://localhost:3000",
     "frontendDist": "launcher-dist"
   },
@@ -13,8 +13,11 @@
     "windows": [
       {
         "title": "Multi Account AI Control",
-        "width": 1400,
-        "height": 900,
+        "width": 1180,
+        "height": 720,
+        "minWidth": 360,
+        "minHeight": 480,
+        "center": true,
         "resizable": true,
         "fullscreen": false
       }
@@ -33,11 +36,18 @@
       "icons/icon.ico"
     ],
     "targets": [
-      "msi",
       "nsis"
     ],
-    "resources": [
-      "next-runtime"
-    ]
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/installer-hooks.nsh",
+        "languages": ["English", "PortugueseBR"]
+      }
+    },
+    "resources": {
+      "bundle-runtime/": "next-runtime/"
+    }
   }
 }

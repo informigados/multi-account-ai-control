@@ -63,8 +63,8 @@ export function LocalImportDialog({
 			"This feature is only available in the installable desktop app.",
 		),
 		webOnlyHint: text(
-			"Baixe o executável (.msi) e use-o para importar sessões locais automaticamente.",
-			"Download the executable (.msi) and use it to import local sessions automatically.",
+			"Baixe o instalador do Windows (.exe) para importar sessões locais.",
+			"Download the Windows installer (.exe) to import local sessions.",
 		),
 		selectProvider: text("Selecione o provedor:", "Select provider:"),
 		detect: text("Detectar conta", "Detect account"),
