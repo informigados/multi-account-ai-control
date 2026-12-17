@@ -19,6 +19,7 @@ jobs:
         id: source
         shell: pwsh
         run: |
+          git config --global core.autocrlf false
           $tag = ""
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $tag = $env:GITHUB_REF_NAME }
           if ($env:GITHUB_REF -like 'refs/heads/release/v*') { $tag = $env:GITHUB_REF_NAME.Substring(8) }
