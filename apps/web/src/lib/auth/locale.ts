@@ -1,7 +1,26 @@
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { type AppLocale, DEFAULT_LOCALE, normalizeLocale } from "@/lib/i18n";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+
+export function browserLocale(acceptLanguage: string | null): AppLocale {
+	for (const part of (acceptLanguage ?? "").split(",")) {
+		const [tag, weight] = part.trim().toLowerCase().split(";");
+		if (weight && /^q=0(?:\.0+)?$/.test(weight.trim())) continue;
+		if (tag === "pt-pt") return "pt_PT";
+		switch (tag.split("-")[0]) {
+			case "pt":
+				return "pt_BR";
+			case "en":
+				return "en";
+			case "es":
+				return "es";
+			case "zh":
+				return "zh_CN";
+		}
+	}
+	return DEFAULT_LOCALE;
+}
 
 export async function getAppDefaultLocale(): Promise<AppLocale> {
 	let setting: { valueJson: unknown } | null = null;
@@ -32,13 +51,15 @@ export async function getAppDefaultLocale(): Promise<AppLocale> {
 
 export async function getRequestLocale(): Promise<AppLocale> {
 	const sessionToken = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+	const fallback = async () =>
+		browserLocale((await headers()).get("accept-language"));
 	if (!sessionToken) {
-		return DEFAULT_LOCALE;
+		return fallback();
 	}
 
 	const payload = verifySessionToken(sessionToken);
 	if (!payload) {
-		return DEFAULT_LOCALE;
+		return fallback();
 	}
 
 	const user = await db.user.findUnique({
@@ -47,7 +68,7 @@ export async function getRequestLocale(): Promise<AppLocale> {
 	});
 
 	if (!user) {
-		return DEFAULT_LOCALE;
+		return fallback();
 	}
 
 	return normalizeLocale(user.locale);

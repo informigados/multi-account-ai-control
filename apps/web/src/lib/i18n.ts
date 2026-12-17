@@ -53,6 +53,7 @@ type AppDictionary = {
 			audit: string;
 			settings: string;
 			about: string;
+			help: string;
 		};
 		actions: {
 			logout: string;
@@ -219,6 +220,7 @@ const dictionaryByLocale: Record<"pt_BR" | "en", AppDictionary> = {
 				audit: "Auditoria",
 				settings: "Configurações",
 				about: "Sobre",
+				help: "Ajuda",
 			},
 			actions: {
 				logout: "Sair",
@@ -399,6 +401,7 @@ const dictionaryByLocale: Record<"pt_BR" | "en", AppDictionary> = {
 				audit: "Audit",
 				settings: "Settings",
 				about: "About",
+				help: "Help",
 			},
 			actions: {
 				logout: "Logout",
@@ -622,6 +625,7 @@ const esDictionary: AppDictionary = {
 			audit: "Auditoría",
 			settings: "Configuración",
 			about: "Acerca de",
+			help: "Ayuda",
 		},
 		actions: {
 			logout: "Cerrar sesión",
@@ -807,6 +811,7 @@ const zhCnDictionary: AppDictionary = {
 			audit: "审计",
 			settings: "设置",
 			about: "关于",
+			help: "帮助",
 		},
 		actions: {
 			logout: "退出登录",

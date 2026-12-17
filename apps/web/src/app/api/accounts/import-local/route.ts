@@ -4,9 +4,6 @@
  * Atomically creates an account from a locally detected session and
  * optionally persists the detected token as an encrypted secret blob.
  *
- * This endpoint completes the "Persistir token detectado de forma segura"
- * roadmap item (F.1) — the token never leaves the server unencrypted.
- *
  * Request body:
  *   {
  *     identifier:  string          // detected email / login

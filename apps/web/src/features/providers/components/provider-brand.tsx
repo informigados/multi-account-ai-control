@@ -1,4 +1,6 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { type CSSProperties, useState } from "react";
 
 type ProviderBrandProps = {
 	name: string;
@@ -40,8 +42,10 @@ export function ProviderBrand({
 					? "h-10 w-10"
 					: "h-12 w-12";
 
+	const [failedAsset, setFailedAsset] = useState<string>();
 	const safeColor = color ?? "#1e293b";
-	const resolvedIcon = icon ?? "/providers/provider-fallback.svg";
+	const fallback = "/providers/provider-fallback.svg";
+	const resolvedIcon = icon && icon !== failedAsset ? icon : fallback;
 
 	/**
 	 * Rendering strategy by file type:
@@ -74,7 +78,7 @@ export function ProviderBrand({
 				: size === "lg"
 					? "h-7 w-7 object-contain"
 					: "h-9 w-9 object-contain"
-		: "h-full w-full object-contain";
+		: "h-4/5 w-4/5 object-contain";
 
 	return (
 		<span
@@ -82,15 +86,25 @@ export function ProviderBrand({
 		>
 			<span
 				className={`provider-brand-icon relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md ${containerClass}`}
-				style={{ backgroundColor: safeColor } as CSSProperties}
+				style={
+					{
+						backgroundColor: isSvg ? safeColor : "#f8fafc",
+						boxShadow: isSvg ? undefined : `inset 0 0 0 1px ${safeColor}`,
+					} as CSSProperties
+				}
 			>
 				<img
 					src={resolvedIcon}
-					alt={`${name} logo`}
+					alt={showName ? "" : name}
 					className={imgClass}
 					style={iconFilter ? { filter: iconFilter } : undefined}
 					loading="lazy"
 					decoding="async"
+					onError={
+						resolvedIcon !== fallback
+							? () => setFailedAsset(resolvedIcon)
+							: undefined
+					}
 				/>
 			</span>
 			{showName ? <span className="truncate">{name}</span> : null}

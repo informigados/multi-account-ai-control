@@ -1,7 +1,8 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
+import { LogIn, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { RecoveryCodeCard } from "./recovery-code-card";
@@ -97,14 +98,13 @@ export function RegistrationForm({ locale }: { locale: AppLocale }) {
 						</p>
 					)}
 					<Button type="submit" className="w-full" disabled={pending}>
+						<UserPlus className="h-4 w-4" aria-hidden />
 						{text("Cadastrar", "Create account")}
 					</Button>
 				</form>
 			)}
-			<Link
-				className="inline-block text-sm text-primary hover:underline"
-				href="/login"
-			>
+			<Link className={buttonVariants({ variant: "outline" })} href="/login">
+				<LogIn className="h-4 w-4" aria-hidden />
 				{text("Ir para o login", "Go to sign in")}
 			</Link>
 		</>

@@ -197,6 +197,36 @@ fn send_quota_alert(app: tauri::AppHandle, title: String, body: String) {
     }
 }
 
+#[tauri::command]
+fn open_external_url(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let source = window
+        .url()
+        .map_err(|_| "Invalid application page".to_owned())?;
+    let local_port = if cfg!(debug_assertions) { 3000 } else { 4173 };
+    if source.scheme() != "http"
+        || !matches!(source.host_str(), Some("127.0.0.1" | "localhost"))
+        || source.port() != Some(local_port)
+    {
+        return Err("Invalid application page".into());
+    }
+    let parsed = tauri::Url::parse(&url).map_err(|_| "Invalid link".to_owned())?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err("Invalid website link".into());
+    }
+    app.opener()
+        .open_url(parsed.as_str(), None::<&str>)
+        .map_err(|_| "Could not open the default browser".to_owned())
+}
+
 fn main() {
     #[cfg(not(debug_assertions))]
     let runtime: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
@@ -204,10 +234,16 @@ fn main() {
     let runtime_at_setup = runtime.clone();
 
     let app = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             detect_local_accounts,
             detect_multiple_local_accounts,
-            send_quota_alert
+            send_quota_alert,
+            open_external_url
         ])
         .setup(move |app| {
             #[cfg(feature = "notifications")]

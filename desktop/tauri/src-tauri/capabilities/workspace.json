@@ -8,6 +8,7 @@
   "permissions": [
     "allow-detect-local-accounts",
     "allow-detect-multiple-local-accounts",
-    "allow-send-quota-alert"
+    "allow-send-quota-alert",
+    "allow-open-external-url"
   ]
 }

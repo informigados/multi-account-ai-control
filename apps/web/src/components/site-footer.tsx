@@ -1,6 +1,9 @@
+import { CopyrightYear } from "@/components/copyright-year";
+import { ExternalLink } from "@/components/external-link";
 import { APP_VERSION } from "@/lib/app-version";
 import type { AppLocale } from "@/lib/i18n";
 import { getDictionary } from "@/lib/i18n";
+import { publisherWebsite } from "@/lib/public-links";
 
 type SiteFooterProps = {
 	locale: AppLocale;
@@ -14,7 +17,7 @@ export function SiteFooter({ locale }: SiteFooterProps) {
 		<footer className="mt-8 border-t border-border/50 bg-card/40 px-6 py-6 backdrop-blur-sm">
 			<div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-1.5 text-center text-xs text-muted-foreground md:px-10">
 				<p className="flex items-center gap-1.5">
-					<span>{year} © Multi Account AI Control</span>
+					<CopyrightYear initialYear={year} />
 					<span aria-hidden className="opacity-40">
 						•
 					</span>
@@ -24,14 +27,12 @@ export function SiteFooter({ locale }: SiteFooterProps) {
 				</p>
 				<p>
 					{t.footer.designedBy}{" "}
-					<a
-						href="https://informigados.github.io/"
-						target="_blank"
-						rel="noopener noreferrer"
+					<ExternalLink
+						href={publisherWebsite}
 						className="font-medium text-foreground/80 transition hover:text-foreground hover:underline"
 					>
 						INformigados
-					</a>
+					</ExternalLink>
 					.
 				</p>
 			</div>

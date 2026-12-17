@@ -14,7 +14,7 @@ export type ProviderCatalogStatus =
 export type ProviderCatalogEntry = {
 	slug: string;
 	displayName: string;
-	officialSite: string;
+	officialSite: string | null;
 	iconAsset: string;
 	brandColor: string;
 	description: string;
@@ -23,7 +23,27 @@ export type ProviderCatalogEntry = {
 	isActiveByDefault: boolean;
 };
 
-export const PROVIDER_CATALOG_VERSION = "2026-04-14";
+export const PROVIDER_CATALOG_VERSION = "2026-12-17";
+
+function standardProvider(
+	slug: string,
+	displayName: string,
+	officialSite: string,
+	icon: string,
+	brandColor: string,
+): ProviderCatalogEntry {
+	return {
+		slug,
+		displayName,
+		officialSite,
+		iconAsset: `/providers/${icon}.svg`,
+		brandColor,
+		description: "",
+		defaultConnectorType: "manual",
+		status: "official",
+		isActiveByDefault: true,
+	};
+}
 
 export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
 	{
@@ -55,7 +75,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
 		iconAsset: "/providers/codex-cli.ico",
 		brandColor: "#0F766E",
 		description: "Codex CLI account and token operations.",
-		defaultConnectorType: "custom_script",
+		defaultConnectorType: "manual",
 		status: "official",
 		isActiveByDefault: true,
 	},
@@ -132,7 +152,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
 		iconAsset: "/providers/gemini.svg",
 		brandColor: "#1A73E8",
 		description: "Gemini CLI tokens and automation-oriented workflows.",
-		defaultConnectorType: "custom_script",
+		defaultConnectorType: "manual",
 		status: "community",
 		isActiveByDefault: true,
 	},
@@ -194,7 +214,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
 	{
 		slug: "antigravity",
 		displayName: "Antigravity",
-		officialSite: "https://antigravity.com",
+		officialSite: "https://antigravity.google/",
 		iconAsset: "/providers/antigravity.ico",
 		brandColor: "#F97316",
 		description: "Antigravity account controls and operational history.",
@@ -213,24 +233,110 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
 		status: "official",
 		isActiveByDefault: true,
 	},
+	standardProvider(
+		"claude-code",
+		"Claude Code",
+		"https://code.claude.com/",
+		"anthropic-claude",
+		"#D97757",
+	),
+	standardProvider(
+		"google-ai-studio",
+		"Google AI Studio",
+		"https://aistudio.google.com/",
+		"gemini",
+		"#4285F4",
+	),
+	standardProvider(
+		"deepseek",
+		"DeepSeek",
+		"https://www.deepseek.com/",
+		"deepseek",
+		"#4D6BFE",
+	),
+	standardProvider(
+		"perplexity",
+		"Perplexity",
+		"https://www.perplexity.ai/",
+		"perplexity",
+		"#20808D",
+	),
+	standardProvider(
+		"mistral-ai",
+		"Mistral AI",
+		"https://mistral.ai/",
+		"mistral",
+		"#FA520F",
+	),
+	standardProvider(
+		"xai-grok",
+		"xAI / Grok",
+		"https://grok.com/",
+		"xai",
+		"#27272A",
+	),
+	standardProvider(
+		"groqcloud",
+		"GroqCloud",
+		"https://console.groq.com/",
+		"groq",
+		"#F55036",
+	),
+	standardProvider(
+		"openrouter",
+		"OpenRouter",
+		"https://openrouter.ai/",
+		"openrouter",
+		"#6366F1",
+	),
+	standardProvider("qwen", "Qwen", "https://chat.qwen.ai/", "qwen", "#615CED"),
+	standardProvider("kimi", "Kimi", "https://www.kimi.com/", "kimi", "#27272A"),
+	standardProvider(
+		"hugging-face",
+		"Hugging Face",
+		"https://huggingface.co/",
+		"huggingface",
+		"#FFCC4D",
+	),
+	standardProvider(
+		"replit",
+		"Replit",
+		"https://replit.com/",
+		"replit",
+		"#F26207",
+	),
+	standardProvider(
+		"jetbrains-junie",
+		"JetBrains Junie",
+		"https://www.jetbrains.com/junie/",
+		"junie",
+		"#16A34A",
+	),
+	standardProvider(
+		"amazon-bedrock",
+		"Amazon Bedrock",
+		"https://aws.amazon.com/bedrock/",
+		"aws",
+		"#FF9900",
+	),
 	{
 		slug: "custom",
 		displayName: "Custom",
-		officialSite: "https://localhost",
+		officialSite: null,
 		iconAsset: "/providers/provider-fallback.svg",
 		brandColor: "#3B82F6",
-		description: "Custom internal provider definitions.",
-		defaultConnectorType: "custom_script",
+		description: "",
+		defaultConnectorType: "manual",
 		status: "generic",
 		isActiveByDefault: true,
 	},
 	{
 		slug: "other",
 		displayName: "Other",
-		officialSite: "https://localhost",
+		officialSite: null,
 		iconAsset: "/providers/provider-fallback.svg",
 		brandColor: "#6B7280",
-		description: "Catch-all provider for miscellaneous accounts.",
+		description: "",
 		defaultConnectorType: "manual",
 		status: "generic",
 		isActiveByDefault: true,

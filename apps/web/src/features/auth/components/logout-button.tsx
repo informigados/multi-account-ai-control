@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 type LogoutButtonProps = {
@@ -18,6 +19,7 @@ export function LogoutButton({ label = "Logout" }: LogoutButtonProps) {
 
 	return (
 		<Button variant="outline" aria-label={label} onClick={onLogout}>
+			<LogOut className="h-4 w-4" aria-hidden />
 			{label}
 		</Button>
 	);

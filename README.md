@@ -255,6 +255,13 @@ multi-account-ai-control/
 
 ## 📝 Changelog
 
+### v1.5.1 — 2026-12-17
+
+- Added a copy button to recovery codes and clearer icons for common actions.
+- Included an editable provider catalog with brand icons in fresh and upgraded installations.
+- Added Help in all five supported languages, fixed external links in the Windows app, and enabled release checks from About.
+- Updated the publisher website in the footer and author metadata.
+
 ### v1.5.0 — 2026-12-17
 
 - Show the source, original timestamp, and freshness of usage readings. Stop generating synthetic readings during automatic refresh.
@@ -286,7 +293,7 @@ multi-account-ai-control/
 - **Quota alerts:** in-app alert banner when any account exceeds the configured usage threshold
 - **Account groups:** create/rename/delete groups and filter the accounts list by group
 - **Sort persistence:** account list sort order saved to `localStorage` across sessions
-- **Local import (desktop):** Tauri `detect_local_accounts` command implemented in Rust for Gemini CLI, Codex, Zed, and Cursor; graceful web fallback with download prompt
+- **Local import (desktop):** Detects sessions from Gemini CLI, Codex, Zed, and Cursor on Windows.
 - **UX fixes:** Edit button now scrolls-to and highlights the form panel; archived accounts show an inline banner with a one-click Unarchive button; the archived filter is now a visible toggle button; JSON import has smart provider matching by slug/name
 
 ### v1.1.0 — 2026-04-14

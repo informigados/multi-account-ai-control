@@ -26,6 +26,7 @@ import type { UsageSnapshotView } from "@/features/usage/usage-types";
 import { toInputDateTime } from "@/lib/datetime";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/utils";
+import { Eraser, RefreshCw, RotateCcw, Save, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -557,7 +558,6 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 	/** Ref to the form panel — used to scroll-to + highlight on edit */
 	const formPanelRef = useRef<HTMLElement>(null);
 
-	// Fase F — sort, quota config, selection, groups
 	const [sortConfig, setSortConfig] = useState<SortConfig>(loadSortFromStorage);
 	const [quotaConfig, setQuotaConfig] =
 		useState<QuotaConfig>(DEFAULT_QUOTA_CONFIG);
@@ -1284,6 +1284,16 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 						)}
 					</div>
 					<div className="flex min-w-0 flex-wrap items-center gap-2">
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							onClick={() => void loadAccounts()}
+							disabled={isLoading}
+						>
+							<RefreshCw className="h-4 w-4" aria-hidden />
+							{text("Atualizar", "Refresh", "Actualizar", "刷新")}
+						</Button>
 						<LocalImportDialog locale={locale} onImport={handleLocalImport} />
 						<QuickAddAccountDialog
 							locale={locale}
@@ -1437,6 +1447,7 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 						</h2>
 						{editingId ? (
 							<Button variant="ghost" onClick={resetForm}>
+								<RotateCcw className="h-4 w-4" aria-hidden />
 								{ui.newButton}
 							</Button>
 						) : null}
@@ -1675,6 +1686,11 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 						</details>
 
 						<Button type="submit" className="w-full" disabled={isSaving}>
+							{editingId ? (
+								<Save className="h-4 w-4" aria-hidden />
+							) : (
+								<UserPlus className="h-4 w-4" aria-hidden />
+							)}
 							{isSaving
 								? ui.saving
 								: editingId
@@ -1798,7 +1814,13 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 								className="ml-auto text-xs text-muted-foreground hover:text-foreground"
 								disabled={isBulkLoading}
 							>
-								Limpar seleção
+								<Eraser className="mr-1.5 inline-block h-4 w-4" aria-hidden />
+								{text(
+									"Limpar seleção",
+									"Clear selection",
+									"Borrar selección",
+									"清除选择",
+								)}
 							</button>
 						</div>
 					)}

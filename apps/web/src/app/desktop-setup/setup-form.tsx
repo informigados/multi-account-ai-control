@@ -1,8 +1,9 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { RecoveryCodeCard } from "@/features/auth/components/recovery-code-card";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
+import { LogIn, ShieldPlus } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
@@ -100,10 +101,8 @@ export function DesktopSetupForm({ locale }: { locale: AppLocale }) {
 		return (
 			<div className="space-y-4">
 				<RecoveryCodeCard code={recoveryCode} locale={locale} />
-				<Link
-					href="/login"
-					className="inline-block text-sm text-primary hover:underline"
-				>
+				<Link href="/login" className={buttonVariants({ variant: "outline" })}>
+					<LogIn className="h-4 w-4" aria-hidden />
 					{pickLocaleText(locale, {
 						pt: "Ir para o login",
 						en: "Go to sign in",
@@ -153,6 +152,7 @@ export function DesktopSetupForm({ locale }: { locale: AppLocale }) {
 					</p>
 				)}
 				<Button type="submit" className="w-full" disabled={pending}>
+					<ShieldPlus className="h-4 w-4" aria-hidden />
 					{submitLabel}
 				</Button>
 			</form>

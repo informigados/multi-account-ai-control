@@ -448,8 +448,8 @@ export function BackupManager({ locale }: BackupManagerProps) {
 
 			<p className="text-xs text-muted-foreground">
 				{text(
-					"Os backups são armazenados localmente (AppSetting). Para backup externo, use “Exportar Backup Criptografado” e salve o arquivo manualmente.",
-					"Backups are stored locally (AppSetting). For external backup, use “Export Encrypted Backup” and save the file manually.",
+					"Os backups ficam no aplicativo. Para guardar uma cópia em outro local, use “Exportar Backup Criptografado”.",
+					"Backups are kept in the app. To save a copy elsewhere, use “Export Encrypted Backup”.",
 				)}
 			</p>
 		</section>

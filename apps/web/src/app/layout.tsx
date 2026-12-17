@@ -6,10 +6,13 @@ import { SiteFooter } from "@/components/site-footer";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getRequestLocale } from "@/lib/auth/locale";
 import { toHtmlLang } from "@/lib/i18n";
+import { publisherWebsite } from "@/lib/public-links";
 
 export const metadata: Metadata = {
 	title: "Multi Account AI Control",
 	description: "Local-first command center for managing AI accounts.",
+	authors: [{ name: "INformigados", url: publisherWebsite }],
+	publisher: "INformigados",
 	icons: {
 		icon: "/favicon.svg",
 	},

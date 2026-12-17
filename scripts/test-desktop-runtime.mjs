@@ -96,7 +96,17 @@ try {
 	assert.equal(loggedIn.status, 200);
 	const cookie = loggedIn.headers.get("set-cookie")?.split(";")[0];
 	assert.ok(cookie);
-	for (const page of ["/", "/providers", "/accounts", "/data", "/audit", "/settings", "/about"]) {
+	const catalog = await fetch(endpoint + "/api/providers?limit=100", { headers: { cookie } });
+	assert.equal(catalog.status, 200);
+	const { providers } = await catalog.json();
+	assert.ok(providers.length >= 30);
+	assert.ok(providers.every((provider) => provider.isActive && /^#[a-f0-9]{6}$/i.test(provider.color)));
+	for (const icon of new Set(providers.map((provider) => provider.icon))) {
+		const asset = await fetch(endpoint + icon);
+		assert.equal(asset.status, 200, icon);
+		assert.ok((await asset.arrayBuffer()).byteLength > 0, icon);
+	}
+	for (const page of ["/", "/providers", "/accounts", "/data", "/audit", "/settings", "/about", "/help"]) {
 		const response = await fetch(endpoint + page, { headers: { cookie }, redirect: "manual" });
 		assert.equal(response.status, 200, page);
 		assert.ok((await response.text()).includes("<main"), page);
@@ -175,6 +185,9 @@ try {
 			DROP INDEX "UsageSnapshot_accountId_measurementTimeKnown_measuredAt_idx";
 			ALTER TABLE "UsageSnapshot" DROP COLUMN "measurementTimeKnown";
 			DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261217010000_usage_measurement_time';
+			DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261217020000_provider_catalog';
+			DELETE FROM "Provider" WHERE "slug" <> 'zed';
+			UPDATE "Provider" SET "name" = 'Custom Zed', "color" = '#ABCD12', "isActive" = false WHERE "slug" = 'zed';
 			DELETE FROM "AppSetting" WHERE "key" = 'app.backup_schedule_log';
 			INSERT INTO "Provider" ("id", "name", "slug", "connectorType", "updatedAt") VALUES ('legacy-provider', 'Legacy', 'legacy', 'manual', CURRENT_TIMESTAMP);
 			INSERT INTO "Account" ("id", "providerId", "displayName", "identifier", "updatedAt") VALUES ('legacy-account', 'legacy-provider', 'Legacy account', 'legacy-account', CURRENT_TIMESTAMP);
@@ -190,6 +203,11 @@ try {
 		const reading = migrated.prepare('SELECT measurementTimeKnown, usedPercent FROM "UsageSnapshot" WHERE id = ?').get("legacy-reading");
 		assert.equal(reading.measurementTimeKnown, 1);
 		assert.equal(reading.usedPercent, 0);
+		const zed = migrated.prepare('SELECT name, color, isActive FROM "Provider" WHERE slug = ?').get("zed");
+		assert.equal(zed.name, "Custom Zed");
+		assert.equal(zed.color, "#ABCD12");
+		assert.equal(zed.isActive, 0);
+		assert.ok(migrated.prepare('SELECT id FROM "Provider" WHERE slug = ?').get("deepseek"));
 	} finally {
 		migrated.close();
 	}

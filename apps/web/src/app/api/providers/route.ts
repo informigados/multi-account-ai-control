@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 					skip: 1,
 				}
 			: {}),
-		orderBy: [{ id: "asc" }],
+		orderBy: [{ name: "asc" }, { id: "asc" }],
 		include: {
 			_count: { select: { accounts: true } },
 		},

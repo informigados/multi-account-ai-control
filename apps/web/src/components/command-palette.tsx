@@ -12,6 +12,7 @@
  * - Opens programmatically via window event "open-command-palette"
  */
 import { type AppLocale, getDictionary } from "@/lib/i18n";
+import { CircleHelp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -140,6 +141,14 @@ export function CommandPalette({ locale }: CommandPaletteProps) {
 			icon: <NavIcon path="/settings" />,
 			action: () => navigate("/settings"),
 			keywords: "settings configuracoes",
+		},
+		{
+			id: "nav-help",
+			group: isPt ? "Navegar" : "Navigate",
+			label: t.shell.nav.help,
+			icon: <CircleHelp className="h-4 w-4" aria-hidden />,
+			action: () => navigate("/help"),
+			keywords: "help ajuda ayuda documentation",
 		},
 		{
 			id: "nav-about",

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import {
 	BookOpenText,
 	ChartNoAxesCombined,
+	CircleHelp,
 	Database,
 	FolderCog,
 	type LucideIcon,
@@ -30,26 +31,13 @@ type AppShellHeaderProps = {
 		| "/audit"
 		| "/data"
 		| "/settings"
+		| "/help"
 		| "/about";
 };
 
 const navItems: Array<{
-	href:
-		| "/"
-		| "/providers"
-		| "/accounts"
-		| "/audit"
-		| "/data"
-		| "/settings"
-		| "/about";
-	labelKey:
-		| "dashboard"
-		| "providers"
-		| "accounts"
-		| "data"
-		| "audit"
-		| "settings"
-		| "about";
+	href: AppShellHeaderProps["currentPath"];
+	labelKey: keyof ReturnType<typeof getDictionary>["shell"]["nav"];
 	icon: LucideIcon;
 }> = [
 	{ href: "/", labelKey: "dashboard", icon: ChartNoAxesCombined },
@@ -58,6 +46,7 @@ const navItems: Array<{
 	{ href: "/data", labelKey: "data", icon: Database },
 	{ href: "/audit", labelKey: "audit", icon: ShieldCheck },
 	{ href: "/settings", labelKey: "settings", icon: FolderCog },
+	{ href: "/help", labelKey: "help", icon: CircleHelp },
 	{ href: "/about", labelKey: "about", icon: BookOpenText },
 ];
 

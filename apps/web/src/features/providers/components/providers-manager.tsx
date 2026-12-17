@@ -1,17 +1,22 @@
 "use client";
 
+import { ExternalLink } from "@/components/external-link";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProviderBrand } from "@/features/providers/components/provider-brand";
 import { supportsLocalSession } from "@/features/providers/local-session-connectors";
-import { PROVIDER_CATALOG } from "@/features/providers/provider-catalog";
+import {
+	PROVIDER_CATALOG,
+	findProviderCatalogEntryBySlug,
+} from "@/features/providers/provider-catalog";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
 import {
 	HIGH_RISK_CONNECTOR_CONFIRMATION_PHRASE,
 	SENSITIVE_CONNECTOR_CONFIRMATION_HEADER,
 } from "@/lib/security/connector-gate";
+import { Plus, RotateCcw, Save } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type ConnectorType =
@@ -620,6 +625,7 @@ export function ProvidersManager({ locale }: ProvidersManagerProps) {
 					</h2>
 					{editingId ? (
 						<Button variant="ghost" onClick={startCreate}>
+							<RotateCcw className="h-4 w-4" aria-hidden />
 							{ui.newButton}
 						</Button>
 					) : null}
@@ -851,6 +857,11 @@ export function ProvidersManager({ locale }: ProvidersManagerProps) {
 					</label>
 
 					<Button type="submit" className="w-full" disabled={isSaving}>
+						{editingId ? (
+							<Save className="h-4 w-4" aria-hidden />
+						) : (
+							<Plus className="h-4 w-4" aria-hidden />
+						)}
 						{isSaving
 							? ui.saving
 							: editingId
@@ -920,10 +931,22 @@ export function ProvidersManager({ locale }: ProvidersManagerProps) {
 														icon={provider.icon}
 														color={provider.color}
 													/>
-													{isCanonical(provider.slug) && (
-														<span className="ml-7 rounded-sm bg-primary/10 px-1 py-0.5 text-[10px] font-medium text-primary">
-															Catálogo
-														</span>
+													{findProviderCatalogEntryBySlug(provider.slug)
+														?.officialSite && (
+														<ExternalLink
+															href={
+																findProviderCatalogEntryBySlug(provider.slug)
+																	?.officialSite ?? ""
+															}
+															className="ml-7 text-xs text-primary hover:underline"
+														>
+															{text(
+																"Site oficial",
+																"Official website",
+																"Sitio oficial",
+																"官方网站",
+															)}
+														</ExternalLink>
 													)}
 												</div>
 											</td>
