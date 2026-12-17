@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["release/v*"]
 
 permissions:
   contents: read
@@ -11,17 +12,44 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
     steps:
+      - name: Resolve release source
+        id: source
+        shell: pwsh
+        run: |
+          $tag = ""
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $tag = $env:GITHUB_REF_NAME }
+          if ($env:GITHUB_REF -like 'refs/heads/release/v*') { $tag = $env:GITHUB_REF_NAME.Substring(8) }
+          $source = $env:GITHUB_SHA
+          if ($tag) { $source = "refs/tags/$tag" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "source=$source" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.source }}
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
       - run: rustup update stable --no-self-update
-      - run: cargo install cargo-audit --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
       - run: npm ci
       - run: npm run db:generate
-      - run: npm run desktop:release
+      - name: Build and audit the release
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'maac-release.log'
+          npm.cmd run desktop:release 2>&1 | Tee-Object -FilePath $log
+          $result = $LASTEXITCODE
+          if ($result -ne 0) {
+            $details = ((Get-Content -LiteralPath $log -Tail 30) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error title=Windows release failed::$details"
+            exit $result
+          }
       - name: Verify installed application and desktop shortcut
         shell: pwsh
         run: |
@@ -59,12 +87,14 @@ jobs:
 
   release:
     needs: windows
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.windows.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.windows.outputs.tag }}
       - uses: actions/download-artifact@v4
         with:
           name: maac-windows-x64
@@ -72,7 +102,7 @@ jobs:
       - name: Publish the verified installer
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.windows.outputs.tag }}
         run: |
           version="$(node -p "require('./desktop/tauri/src-tauri/tauri.conf.json').version")"
           test "$RELEASE_TAG" = "v$version"
