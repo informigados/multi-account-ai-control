@@ -11,17 +11,29 @@ Thank you for contributing to **Multi Account AI Control**.
 
 ## 🛠️ Quick Setup
 
-1. Install dependencies:
-   - `npm install`
-2. Configure environment:
-   - `cp .env.example .env`
-   - `cp apps/web/.env.example apps/web/.env.local`
-3. Prepare the database:
+1. Install Node.js 24 LTS and run `npm ci` from the repository root.
+2. Copy both environment templates and configure the application keys and seed credentials as described in [Local Setup](README.md#2-configure-environment).
+3. Prepare the database.
    - `npm run db:generate`
    - `npm run db:migrate`
    - `npm run db:seed`
-4. Start the app:
+4. Start the app.
    - `npm run dev`
+
+## Windows desktop build and release
+
+On Windows x64, install the Visual Studio C++ Build Tools and Windows SDK, the Rust MSVC toolchain, and `cargo-audit` (`cargo install cargo-audit --locked`). Install the npm dependencies and generate the Prisma client before packaging.
+
+```powershell
+npm ci
+npm run db:generate
+npm run desktop:preflight
+npm run desktop:release
+```
+
+The release command checks production npm dependencies and the Windows Rust target, runs lint and the critical tests, builds the app, and verifies that the packaged runtime supports first launch and restart. Find the NSIS setup executable, SHA-256 checksum, and manifest under `releases/desktop/`.
+
+The [Windows desktop release workflow](.github/workflows/windows-desktop.yml) checks installation, startup, and desktop shortcut creation and removal before publishing the installer. Its publish steps use the source at the matching `v<version>` tag. Include user-facing changes in the [README changelog](README.md#-changelog).
 
 ## 🌱 Contribution Flow
 
@@ -33,6 +45,7 @@ Thank you for contributing to **Multi Account AI Control**.
 ## 🧪 Required PR Checklist
 
 - [ ] `npm run lint` passes with no errors
+- [ ] `npm run typecheck` passes
 - [ ] `npm run test:critical` passes
 - [ ] `npm run build` passes
 - [ ] Documentation updated (`README`, `CONTRIBUTING`, `SECURITY` when applicable)

@@ -3,14 +3,18 @@
   <img alt="Multi Account AI Control" src="apps/web/public/brand/logo.svg" width="234">
 </picture>
 
+---
+
 A local-first dashboard for managing AI provider accounts with usage tracking, audit history, and encrypted backup and restore.
 
-![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
+![Node.js 24 LTS for development](https://img.shields.io/badge/development-Node.js%2024%20LTS-339933?logo=node.js&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=000)
 ![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma&logoColor=white)
 [![Release](https://img.shields.io/github/v/release/informigados/multi-account-ai-control)](https://github.com/informigados/multi-account-ai-control/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+[Download the Windows x64 installer](https://github.com/informigados/multi-account-ai-control/releases/download/v1.3.0/Multi.Account.AI.Control_1.3.0_x64-setup.exe) · [Release notes and SHA-256 checksum](https://github.com/informigados/multi-account-ai-control/releases/tag/v1.3.0)
 
 ## ✨ Current Capabilities
 
@@ -24,10 +28,10 @@ A local-first dashboard for managing AI provider accounts with usage tracking, a
 - 🛡️ Re-authentication required to reveal secrets
 - 🏷️ Account tags (up to 10 per account) for filtering and differentiation
 - ☑️ Multi-select batch operations: archive, delete, and export selected accounts
-- 🔄 Auto-refresh quota polling (configurable interval, default 10 min)
+- 🔄 Automatic refresh of recorded usage in the accounts list
 - 🚨 In-app quota alerts when usage exceeds configurable threshold
 - 📂 Account groups with CRUD and filter-by-group support
-- 🖥️ Desktop baseline (Tauri) with local session import (desktop-only, see below)
+- 🖥️ Windows x64 desktop app (Tauri) with local session import
 - 🌐 Language support: **Portuguese (Brazil) `pt-BR`**, **Portuguese (Portugal) `pt-PT`**, **English `en`**, **Spanish `es`**, and **Chinese (Simplified) `zh-CN`**
 
 ---
@@ -38,20 +42,19 @@ The system runs in two modes:
 
 | Mode | How to run |
 |---|---|
-| **Web (dev/server)** | `npm run dev` or any server via PowerShell |
+| **Web (dev/server)** | Run `npm run dev` locally or `npm run build` followed by `npm run start` |
 | **Desktop (installable)** | Download the Windows x64 `-setup.exe` from [GitHub Releases](https://github.com/informigados/multi-account-ai-control/releases) |
 
 ### Install on Windows
 
-1. Run the setup executable. It installs for your Windows user and adds a desktop shortcut.
-2. Open **Multi Account AI Control** from the desktop or Start menu. On first launch, create the local `admin` password and sign in.
-3. The installer includes Node.js. It uses the Microsoft Edge WebView2 Runtime, which the installer can download when needed.
+1. Run the Windows x64 setup executable. It installs for your Windows user and adds a desktop shortcut.
+2. Open **Multi Account AI Control** from the desktop or Start menu. On first launch, enter an email address, choose a password for the local `admin` account, and sign in.
+
+The installer includes Node.js and can download Microsoft Edge WebView2 Runtime when needed. The v1.3.0 executable is unsigned. Compare its SHA-256 hash with `SHA256SUMS.txt` from the release.
 
 The database and encryption keys are stored in `%LOCALAPPDATA%\com.multiaccountaicontrol.desktop`. Keep both when copying an installation or restoring its data.
 
-To build on Windows x64, install the Visual Studio C++ build tools, Windows SDK, and Rust MSVC toolchain. Run `npm ci`, `npm run db:generate`, and `npm run desktop:release` from the repository root. The setup executable and SHA-256 checksums are written to `releases/desktop/`.
-
-Some features **only work in the installable desktop app** because they require native OS access (file system, notifications, etc.) that a web server cannot provide:
+See the [Windows build and release guide](CONTRIBUTING.md#windows-desktop-build-and-release) to build the installer from source.
 
 ### ✅ Works in both Web and Desktop
 
@@ -60,34 +63,32 @@ Some features **only work in the installable desktop app** because they require 
 | Full CRUD (Providers, Accounts, Usage, Notes) | ✅ |
 | Dashboard metrics, charts and filters | ✅ |
 | Batch operations (select, archive, delete, export) | ✅ |
-| Auto-refresh quota polling (frontend timer) | ✅ |
+| Automatic refresh | Updates the accounts list from the workspace API |
 | In-app quota alert banner | ✅ |
 | Account groups / folders | ✅ |
 | Import JSON/CSV (manual paste) | ✅ |
-| Export JSON / encrypted backup | ✅ |
-| Automatic backup | Runs from the signed-in Data page while it is open |
+| Export JSON, CSV, and encrypted backups | ✅ |
+| Automatic backup | Runs while the signed-in Dashboard is open |
 | Audit logs, notes, account detail workspace | ✅ |
 | Multi-language UI | ✅ |
 | Password reset by email (requires SMTP config) | ✅ |
 | Idle-lock screen (configurable timeout) | ✅ |
+| TOTP code manager | Available in Settings |
 
 ### 🔒 Desktop executable only
 
-| Feature | Why it requires desktop | Status |
-|---|---|---|
-| **Import local session** (Gemini CLI, Zed, Cursor, Codex) | Reads credential files from local disk (e.g. `~/.gemini/oauth_creds.json`, `state.vscdb`) — impossible from a web server which cannot access the user's file system | ✅ Implemented (Rust connectors) |
-| **Native OS quota alerts** (system notifications) | Uses Tauri `notification` plugin to push native OS notifications | 🔜 Planned (F.3) |
-| **Real-time log tail** (app.log viewer) | Tail native log files on disk | 🔜 Planned (F.6+) |
-| **2FA / TOTP Manager** | Generates OTP codes from Base32 secrets stored locally | 🔜 Planned (F.7) |
-| **OAuth browser flow** (silent token capture) | Opens embedded browser + captures redirect locally | 🔜 Future (high complexity) |
-
-> **Important:** When you click "Importar do app local" in web mode, the system shows an informative notice explaining the feature is exclusive to the desktop executable, and guides the user to download the installer.
+| Feature | Notes |
+|---|---|
+| Import local sessions | The Accounts page can detect sessions from Gemini CLI, Codex, Zed, Cursor, Windsurf, and GitHub Copilot through native connectors. Detection depends on the provider's local session format. |
+| Native quota alerts | Uses Windows notifications when the app detects an account above its configured threshold and OS settings allow notifications. |
 
 ---
 
 ## ♻️ Backups
 
-Use **Data → Backups** to export a backup, restore it, or schedule backups while the Data page stays open in your signed-in session. Download encrypted backups to keep copies outside the live database.
+Use **Data** to export encrypted backups and restore them. Run a dry run first. A confirmed restore replaces the workspace data covered by the backup and preserves application user accounts. Restoring an encrypted export requires the original `APP_MASTER_KEY`.
+
+Automatic encrypted backups run from the signed-in **Dashboard** on a 24-hour interval while that page stays open. Use **Data** to view and download saved backups. Keep exported files and the corresponding encryption key in secure storage.
 
 ---
 
@@ -98,7 +99,7 @@ The system includes a **protected default admin** user:
 - Username is fixed as `admin`
 - Cannot be deleted
 - Username cannot be changed
-- Only email and password can be changed
+- Its email, password, and interface language can be changed
 
 You can still create and manage additional users from the **Settings** page (admin-only user management).
 
@@ -135,7 +136,7 @@ Copy-Item .env.example .env
 Copy-Item apps/web/.env.example apps/web/.env.local
 ```
 
-Set the required values in `.env`:
+Set the required values in both `.env` and `apps/web/.env.local`. The Prisma commands use the root file and the web app uses its workspace file. Keep the database paths from the examples for the default local setup.
 
 - `APP_MASTER_KEY` (32-byte base64 or 64-char hex)
 - `SESSION_SECRET` (at least 32 chars)
@@ -145,10 +146,12 @@ Optional (password reset by email):
 - `APP_BASE_URL` (default: `http://localhost:3000`)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
 
-Optional default admin seed values:
+Set the administrator credentials in the root `.env` before running the seed:
 
 - `DEFAULT_ADMIN_EMAIL` (required, e.g. `admin@example.com`)
 - `DEFAULT_ADMIN_PASSWORD` (required for seed; must include uppercase, lowercase, number, and special character)
+Optional seed settings:
+
 - `SEED_ADMIN_LOCALE` (default: `pt_BR`; supported values: `pt_BR`, `pt_PT`, `en`, `es`, `zh_CN`)
 - `SEED_UPDATE_ADMIN_PASSWORD` (default: `false`; set `true` to force updating existing system admin password hash on seed runs)
 - `BCRYPT_SALT_ROUNDS` (default: `12`; valid range: `4` to `31`)
@@ -156,7 +159,7 @@ Optional default admin seed values:
 ### 3) Install dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
 ### 4) Prepare the database
@@ -170,7 +173,7 @@ npm run db:seed
 ### 5) (Optional) Reset protected admin credentials
 
 ```bash
-npm run auth:bootstrap-admin -- --email admin@local --password "ChangeThisNow!123"
+npm run auth:bootstrap-admin -- --email admin@example.com --password "<your-new-password>"
 ```
 
 ### 6) Start development server
@@ -207,6 +210,7 @@ npm run dev
 
 ```bash
 npm run lint
+npm run typecheck
 npm run test:critical
 npm run build
 ```
@@ -219,8 +223,9 @@ npm run build
 - `npm run lint` — lint checks
 - `npm run typecheck` — type checks
 - `npm run test:critical` — critical test suite (unit + API integration)
-- `npm run security:audit` — dependency vulnerability gate (`npm audit` + `cargo audit`; advisory warnings are reported and tracked)
-- `npm run desktop:preflight` — desktop baseline checks
+- `npm run security:audit` — production npm dependency audit and Rust audit for Windows
+- `npm run desktop:preflight` — checks the Windows desktop build prerequisites
+- `npm run desktop:release` — audits, tests, and builds the Windows x64 installer, plus its checksum and manifest
 
 ## 🗂️ Project Structure
 
@@ -241,6 +246,17 @@ multi-account-ai-control/
 - Security policy: [SECURITY.md](SECURITY.md)
 
 ## 📝 Changelog
+
+### v1.3.0 — 2026-12-17
+
+- Published a Windows x64 installer with bundled Node.js, a desktop shortcut, and first-run administrator setup.
+- Added the official light and dark logos, app icon, and favicon.
+- Improved the mobile and tablet layouts for navigation, Accounts, and Data.
+- Fixed expired-session redirects and audit pagination when filters change.
+- Switched automatic backups to encrypted exports and excluded saved backup history from new backup payloads.
+- Updated dependencies and added automated checks for packaged startup, authentication, and restart. The Windows release workflow also verifies installation, the desktop shortcut, and uninstall.
+
+[GitHub release for v1.3.0](https://github.com/informigados/multi-account-ai-control/releases/tag/v1.3.0)
 
 ### v1.2.0 — 2026-04-15 (Phase F — Premium Suite)
 
