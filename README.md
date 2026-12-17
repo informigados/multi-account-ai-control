@@ -1,9 +1,9 @@
-# 🎛️ Multi Account AI Control
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/logo-dark.svg">
   <img alt="Multi Account AI Control" src="apps/web/public/brand/logo.svg" width="234">
 </picture>
+
+---
 
 A local-first dashboard for managing AI provider accounts with usage tracking, audit history, and encrypted backup and restore.
 
