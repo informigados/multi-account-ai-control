@@ -12,10 +12,13 @@ export type ActivityLogInput = {
 	metadata?: Prisma.InputJsonValue;
 };
 
-export async function writeActivityLog(input: ActivityLogInput) {
-	await pruneActivityLogsByRetentionPolicy();
+export async function writeActivityLog(
+	input: ActivityLogInput,
+	transaction?: Pick<Prisma.TransactionClient, "activityLog">,
+) {
+	if (!transaction) await pruneActivityLogsByRetentionPolicy();
 
-	return db.activityLog.create({
+	return (transaction ?? db).activityLog.create({
 		data: {
 			actorUserId: input.actorUserId ?? null,
 			entityType: input.entityType,

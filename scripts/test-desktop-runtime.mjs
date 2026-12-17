@@ -162,7 +162,54 @@ try {
 	await closeRuntime();
 	assert.deepEqual(await readFile(activeDatabase), before);
 	assert.deepEqual(await readFile(legacyDatabase), before);
-	console.log("Packaged runtime passed first launch, authentication, protected pages, and restart checks.");
+
+	const upgradeRoot = path.join(data, "upgrade-from-1.4.0");
+	const upgradeDatabase = path.join(upgradeRoot, "prisma", "local.db");
+	await mkdir(path.dirname(upgradeDatabase), { recursive: true });
+	await copyFile(legacyDatabase, upgradeDatabase);
+	await copyFile(path.join(data, "secrets.json"), path.join(upgradeRoot, "secrets.json"));
+	const previousVersion = new DatabaseSync(upgradeDatabase);
+	try {
+		previousVersion.exec(`
+			BEGIN;
+			DROP INDEX "UsageSnapshot_accountId_measurementTimeKnown_measuredAt_idx";
+			ALTER TABLE "UsageSnapshot" DROP COLUMN "measurementTimeKnown";
+			DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261217010000_usage_measurement_time';
+			DELETE FROM "AppSetting" WHERE "key" = 'app.backup_schedule_log';
+			INSERT INTO "Provider" ("id", "name", "slug", "connectorType", "updatedAt") VALUES ('legacy-provider', 'Legacy', 'legacy', 'manual', CURRENT_TIMESTAMP);
+			INSERT INTO "Account" ("id", "providerId", "displayName", "identifier", "updatedAt") VALUES ('legacy-account', 'legacy-provider', 'Legacy account', 'legacy-account', CURRENT_TIMESTAMP);
+			INSERT INTO "UsageSnapshot" ("id", "accountId", "sourceType", "usedPercent") VALUES ('legacy-reading', 'legacy-account', 'manual', 0);
+			COMMIT;
+		`);
+	} finally {
+		previousVersion.close();
+	}
+	assert.equal((await startRuntime(upgradeRoot)).mode, "login");
+	const migrated = new DatabaseSync(upgradeDatabase, { readOnly: true });
+	try {
+		const reading = migrated.prepare('SELECT measurementTimeKnown, usedPercent FROM "UsageSnapshot" WHERE id = ?').get("legacy-reading");
+		assert.equal(reading.measurementTimeKnown, 1);
+		assert.equal(reading.usedPercent, 0);
+	} finally {
+		migrated.close();
+	}
+	const upgradeLogin = await post("/api/auth/login", { identifier: admin.email, password: newPassword });
+	assert.equal(upgradeLogin.status, 200);
+	const upgradedCookie = upgradeLogin.headers.get("set-cookie")?.split(";")[0];
+	assert.ok(upgradedCookie);
+	let scheduled;
+	for (let attempt = 0; attempt < 30; attempt++) {
+		const jobs = await fetch(endpoint + "/api/export/backup/schedule", { headers: { cookie: upgradedCookie } });
+		const data = await jobs.json();
+		if (data.entries?.[0]?.checksum) {
+			scheduled = data.entries[0];
+			break;
+		}
+		await delay(500);
+	}
+	assert.ok(scheduled, "An upgraded workspace must produce an encrypted backup without visiting the Dashboard");
+	await closeRuntime();
+	console.log("Packaged runtime passed first launch, authentication, restart, upgrade from 1.4.0, and background backup.");
 } finally {
 	await closeRuntime();
 	await rm(data, { recursive: true, force: true });

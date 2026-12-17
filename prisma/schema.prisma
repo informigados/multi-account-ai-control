@@ -145,12 +145,14 @@ model UsageSnapshot {
   creditBalance    Float?
   modelBreakdownJson Json?
   measuredAt       DateTime        @default(now())
+  measurementTimeKnown Boolean     @default(true)
   resetAt          DateTime?
   comments         String?
 
   account          Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@index([accountId, measuredAt])
+  @@index([accountId, measurementTimeKnown, measuredAt])
   @@index([resetAt])
 }
 

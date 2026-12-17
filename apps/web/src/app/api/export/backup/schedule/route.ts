@@ -11,30 +11,15 @@
  * Removes a specific backup entry by id.
  */
 import { requireApiUser } from "@/lib/auth/require-auth";
+import {
+	type ScheduledBackupEntry,
+	maxBackups,
+	scheduleEntries,
+	scheduleLogKey,
+} from "@/lib/backup/scheduled";
 import { db } from "@/lib/db";
+import { enforceCsrfProtection } from "@/lib/security/csrf";
 import { type NextRequest, NextResponse } from "next/server";
-
-const KEY = "app.backup_schedule_log";
-const MAX_ENTRIES = 30; // keep at most 30 entries
-
-export type ScheduledBackupEntry = {
-	id: string;
-	createdAt: string;
-	label: string;
-	sizeBytes: number;
-	checksum: string;
-	/** encrypted backup JSON stored as a string */
-	payload: string;
-};
-
-export type ScheduledBackupMeta = Omit<ScheduledBackupEntry, "payload">;
-
-function getEntries(raw: unknown): ScheduledBackupEntry[] {
-	if (!Array.isArray(raw)) return [];
-	return raw.filter(
-		(e) => typeof e?.id === "string" && typeof e?.payload === "string",
-	) as ScheduledBackupEntry[];
-}
 
 /** GET: list metadata (no payload exposed) — or download one entry */
 export async function GET(request: NextRequest) {
@@ -46,8 +31,10 @@ export async function GET(request: NextRequest) {
 	const downloadId = url.searchParams.get("id");
 	const isDownload = url.searchParams.get("download") === "1";
 
-	const setting = await db.appSetting.findUnique({ where: { key: KEY } });
-	const entries = getEntries(setting?.valueJson);
+	const setting = await db.appSetting.findUnique({
+		where: { key: scheduleLogKey },
+	});
+	const entries = scheduleEntries(setting?.valueJson);
 
 	// Download mode: return a specific entry's full payload
 	if (isDownload && downloadId) {
@@ -61,34 +48,31 @@ export async function GET(request: NextRequest) {
 	}
 
 	// List mode: return metadata only
-	const meta: ScheduledBackupMeta[] = entries.map(
-		({ payload: _, ...rest }) => rest,
-	);
+	const meta = entries.map(({ payload: _, ...rest }) => rest);
 
 	return NextResponse.json({ entries: meta }, { status: 200 });
 }
 
 /** POST: save a new backup snapshot */
 export async function POST(request: NextRequest) {
+	const csrfError = enforceCsrfProtection(request);
+	if (csrfError) return csrfError;
 	const user = await requireApiUser(request);
 	if (!user)
 		return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
 
-	const body = (await request.json()) as {
+	const body = (await request.json().catch(() => null)) as {
 		payload: string;
 		label?: string;
 		checksum?: string;
-	};
+	} | null;
 
-	if (!body.payload || typeof body.payload !== "string") {
+	if (!body?.payload || typeof body.payload !== "string") {
 		return NextResponse.json(
 			{ message: "payload (string) is required." },
 			{ status: 400 },
 		);
 	}
-
-	const setting = await db.appSetting.findUnique({ where: { key: KEY } });
-	const entries = getEntries(setting?.valueJson);
 
 	const newEntry: ScheduledBackupEntry = {
 		id: crypto.randomUUID(),
@@ -99,13 +83,19 @@ export async function POST(request: NextRequest) {
 		payload: body.payload,
 	};
 
-	// Newest first, cap at MAX_ENTRIES
-	const updated = [newEntry, ...entries].slice(0, MAX_ENTRIES);
-
-	await db.appSetting.upsert({
-		where: { key: KEY },
-		create: { key: KEY, valueJson: updated },
-		update: { valueJson: updated },
+	await db.$transaction(async (transaction) => {
+		const setting = await transaction.appSetting.findUnique({
+			where: { key: scheduleLogKey },
+		});
+		const valueJson = [newEntry, ...scheduleEntries(setting?.valueJson)].slice(
+			0,
+			maxBackups,
+		);
+		await transaction.appSetting.upsert({
+			where: { key: scheduleLogKey },
+			create: { key: scheduleLogKey, valueJson },
+			update: { valueJson },
+		});
 	});
 
 	const { payload: _, ...meta } = newEntry;
@@ -114,6 +104,8 @@ export async function POST(request: NextRequest) {
 
 /** DELETE ?id=<entryId>: remove one scheduled backup */
 export async function DELETE(request: NextRequest) {
+	const csrfError = enforceCsrfProtection(request);
+	if (csrfError) return csrfError;
 	const user = await requireApiUser(request);
 	if (!user)
 		return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
@@ -125,19 +117,22 @@ export async function DELETE(request: NextRequest) {
 			{ status: 400 },
 		);
 
-	const setting = await db.appSetting.findUnique({ where: { key: KEY } });
-	const entries = getEntries(setting?.valueJson);
-	const filtered = entries.filter((e) => e.id !== id);
-
-	if (filtered.length === entries.length) {
+	const removed = await db.$transaction(async (transaction) => {
+		const setting = await transaction.appSetting.findUnique({
+			where: { key: scheduleLogKey },
+		});
+		const entries = scheduleEntries(setting?.valueJson);
+		const filtered = entries.filter((entry) => entry.id !== id);
+		if (filtered.length === entries.length) return false;
+		await transaction.appSetting.update({
+			where: { key: scheduleLogKey },
+			data: { valueJson: filtered },
+		});
+		return true;
+	});
+	if (!removed) {
 		return NextResponse.json({ message: "Entry not found." }, { status: 404 });
 	}
-
-	await db.appSetting.upsert({
-		where: { key: KEY },
-		create: { key: KEY, valueJson: filtered },
-		update: { valueJson: filtered },
-	});
 
 	return NextResponse.json({ ok: true }, { status: 200 });
 }

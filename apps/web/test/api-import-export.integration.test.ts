@@ -190,13 +190,21 @@ describe("API integration: import/export/restore", () => {
 				connectorType: "manual",
 			},
 		});
-		await db.account.create({
+		const restorableAccount = await db.account.create({
 			data: {
 				providerId: provider.id,
 				displayName: "Restorable Account",
 				identifier: "restore-001",
 				status: "active",
 				priority: 3,
+			},
+		});
+		const reading = await db.usageSnapshot.create({
+			data: {
+				accountId: restorableAccount.id,
+				sourceType: "import",
+				usedPercent: 0,
+				measurementTimeKnown: false,
 			},
 		});
 
@@ -246,6 +254,9 @@ describe("API integration: import/export/restore", () => {
 			})
 		).map((entry) => entry.slug);
 		expect(providerSlugs).toEqual(["openai"]);
+		expect(
+			await db.usageSnapshot.findUniqueOrThrow({ where: { id: reading.id } }),
+		).toMatchObject({ usedPercent: 0, measurementTimeKnown: false });
 	});
 
 	it("lists import history with cursor pagination and filters", async () => {

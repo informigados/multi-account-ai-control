@@ -14,12 +14,14 @@ import { ExportJsonDialog } from "@/features/accounts/components/export-json-dia
 import { LocalImportDialog } from "@/features/accounts/components/local-import-dialog";
 import type { DetectedLocalAccount } from "@/features/accounts/components/local-import-dialog";
 import { QuickAddAccountDialog } from "@/features/accounts/components/quick-add-account-dialog";
-import { QuotaAlertBanner } from "@/features/accounts/components/quota-alert-banner";
 import { TagEditorDialog } from "@/features/accounts/components/tag-editor-dialog";
 import { useAccountSelection } from "@/features/accounts/hooks/use-account-selection";
 import { useAccountsAutoRefresh } from "@/features/accounts/hooks/use-accounts-auto-refresh";
 import { ProviderBrand } from "@/features/providers/components/provider-brand";
+import { MeasurementDetails } from "@/features/usage/components/measurement-details";
 import { QuickUsageUpdate } from "@/features/usage/components/quick-usage-update";
+import { UsageAlerts } from "@/features/usage/components/usage-alerts";
+import { UsageMeter } from "@/features/usage/components/usage-meter";
 import type { UsageSnapshotView } from "@/features/usage/usage-types";
 import { toInputDateTime } from "@/lib/datetime";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
@@ -139,10 +141,6 @@ const defaultFilters: Filters = {
 	includeArchived: false,
 	groupId: "",
 };
-
-function usagePercent(account: AccountView) {
-	return account.latestUsage?.usedPercent ?? 0;
-}
 
 function parseTags(tagsText: string) {
 	return tagsText
@@ -356,12 +354,6 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 		hasSecret: text("tem segredo", "has secret", "tiene secreto", "有密钥"),
 		nextReset: text("Próx. reset", "Next reset", "Próx. reinicio", "下次重置"),
 		usage: text("Uso", "Usage", "Uso", "用量"),
-		lastMeasure: text(
-			"Última medição",
-			"Last measure",
-			"Última medición",
-			"最近测量",
-		),
 		open: text("Abrir", "Open", "Abrir", "打开"),
 		edit: text("Editar", "Edit", "Editar", "编辑"),
 		archive: text("Arquivar", "Archive", "Archivar", "归档"),
@@ -653,7 +645,9 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 		setHasNext(false);
 	}
 
+	const accountsRequest = useRef(0);
 	const loadAccounts = useCallback(async () => {
+		const requestId = ++accountsRequest.current;
 		setIsLoading(true);
 		setFeedback(null);
 		try {
@@ -662,6 +656,7 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 			);
 			if (!response.ok) throw new Error(ui.failedLoadAccounts);
 			const payload = (await response.json()) as AccountsPageResponse;
+			if (requestId !== accountsRequest.current) return false;
 			const nc = payload.page.nextCursor;
 			setHasNext(Boolean(nc));
 			setAccounts(payload.accounts);
@@ -672,13 +667,16 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 					return next;
 				});
 			}
+			return true;
 		} catch (error) {
+			if (requestId !== accountsRequest.current) return false;
 			setFeedback({
 				tone: "error",
 				message: error instanceof Error ? error.message : ui.failedLoadAccounts,
 			});
+			return false;
 		} finally {
-			setIsLoading(false);
+			if (requestId === accountsRequest.current) setIsLoading(false);
 		}
 	}, [page, queryString, ui.failedLoadAccounts]);
 
@@ -740,10 +738,9 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 	// Auto-refresh hook
 	const { isRefreshing, sinceLabel } = useAccountsAutoRefresh({
 		intervalMinutes: quotaConfig.refreshIntervalMinutes,
+		locale,
 		skipInitial: true,
-		onRefresh: useCallback(async () => {
-			setReloadToken((v) => v + 1);
-		}, []),
+		onRefresh: loadAccounts,
 	});
 
 	useEffect(() => {
@@ -1126,8 +1123,13 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 
 	// Handle pre-filled import from local session
 	// Uses POST /api/accounts/import-local for atomic create + encrypted secret storage.
-	// Falls back to form pre-fill if the API call fails.
 	async function handleLocalImport(detected: DetectedLocalAccount) {
+		const failed = text(
+			"Não foi possível importar a sessão. Tente novamente.",
+			"Could not import the session. Try again.",
+			"No se pudo importar la sesión. Inténtalo de nuevo.",
+			"无法导入会话，请重试。",
+		);
 		try {
 			const res = await fetch("/api/accounts/import-local", {
 				method: "POST",
@@ -1137,47 +1139,43 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 					displayName: detected.displayName,
 					providerSlug: detected.providerSlug,
 					planName: detected.planName,
-					// tokenPreview is masked — full token not available in web mode.
-					// In Tauri mode the dialog passes the full token if present.
-					rawToken: undefined,
 				}),
 			});
-			if (res.ok) {
-				const data = (await res.json()) as {
-					account: { id: string };
-					secretStored: boolean;
-				};
-				// Reload accounts list to include the newly created account
-				const accountsRes = await fetch("/api/accounts?limit=200");
-				if (accountsRes.ok) {
-					const accountsData = (await accountsRes.json()) as {
-						accounts: (typeof accounts)[number][];
-					};
-					setAccounts(
-						(accountsData.accounts ?? []).map(
-							(a) => a as (typeof accounts)[number],
-						),
-					);
-				}
-				// Briefly show success on the form area
-				setEditingId(data.account.id);
-				return;
+			const data = (await res.json()) as {
+				account?: AccountView;
+				code?: string;
+				created?: boolean;
+			};
+			if (data.code === "provider_unavailable") {
+				return text(
+					"Ative o provedor correspondente em Provedores e tente novamente.",
+					"Enable the matching provider in Providers and try again.",
+					"Activa el proveedor correspondiente y vuelve a intentarlo.",
+					"请启用对应的提供商后重试。",
+				);
 			}
+			if (!res.ok || !data.account) return failed;
+			await loadAccounts();
+			setFeedback({
+				tone: "success",
+				message: data.created
+					? text(
+							"Sessão importada.",
+							"Session imported.",
+							"Sesión importada.",
+							"会话已导入。",
+						)
+					: text(
+							"Esta conta já está cadastrada.",
+							"This account is already registered.",
+							"Esta cuenta ya está registrada.",
+							"此账号已登记。",
+						),
+			});
+			return null;
 		} catch {
-			// Silent — fall through to form pre-fill
+			return failed;
 		}
-		// Fallback: pre-fill the creation form
-		const provider = providers.find((p) =>
-			p.name.toLowerCase().includes(detected.providerSlug),
-		);
-		setForm((prev) => ({
-			...emptyForm,
-			providerId: provider?.id ?? prev.providerId,
-			displayName: detected.displayName,
-			identifier: detected.identifier,
-			planName: detected.planName ?? "",
-		}));
-		setEditingId(null);
 	}
 
 	// Sorted accounts (client-side sort applied after API results)
@@ -1200,8 +1198,12 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 				valA = a.status;
 				valB = b.status;
 			} else if (sortConfig.field === "usedPercent") {
-				valA = a.latestUsage?.usedPercent ?? 0;
-				valB = b.latestUsage?.usedPercent ?? 0;
+				const usageA = a.latestUsage?.usedPercent;
+				const usageB = b.latestUsage?.usedPercent;
+				if (usageA == null) return usageB == null ? 0 : 1;
+				if (usageB == null) return -1;
+				valA = usageA;
+				valB = usageB;
 			}
 
 			if (valA < valB) return sortConfig.dir === "asc" ? -1 : 1;
@@ -1256,10 +1258,10 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 
 	return (
 		<section className="space-y-5">
-			{/* Quota Alert Banner */}
-			<QuotaAlertBanner
-				accounts={accounts}
-				thresholdPercent={quotaConfig.alertThresholdPercent}
+			<UsageAlerts
+				measurementVersion={accounts
+					.map((account) => account.latestUsage?.id)
+					.join(",")}
 				locale={locale}
 			/>
 
@@ -1268,9 +1270,16 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 					<div className="flex items-center gap-2">
 						<h2 className="text-lg font-semibold">{ui.filterTitle}</h2>
 						{/* Auto-refresh status */}
-						{sinceLabel && (
+						{(isRefreshing || sinceLabel) && (
 							<span className="text-[10px] text-muted-foreground">
-								{isRefreshing ? "↻ atualizando..." : `↻ ${sinceLabel}`}
+								{isRefreshing
+									? text(
+											"Atualizando lista…",
+											"Refreshing list…",
+											"Actualizando lista…",
+											"正在刷新列表…",
+										)
+									: `${text("Lista recarregada", "List refreshed", "Lista actualizada", "列表已刷新")} · ${sinceLabel}`}
 							</span>
 						)}
 					</div>
@@ -1946,29 +1955,15 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 										</div>
 									)}
 									<div className="mt-3 space-y-1">
-										<div className="flex items-center justify-between text-xs text-muted-foreground">
-											<span>{ui.usage}</span>
-											<span>{usagePercent(account).toFixed(1)}%</span>
-										</div>
-										<div className="h-2 overflow-hidden rounded-full bg-muted">
-											<div
-												className={`progress-dynamic h-full ${
-													usagePercent(account) >= 90
-														? "bg-danger"
-														: usagePercent(account) >= 70
-															? "bg-warning"
-															: "bg-success"
-												}`}
-												style={
-													{
-														"--pw": `${Math.min(100, Math.max(0, usagePercent(account)))}%`,
-													} as React.CSSProperties
-												}
-											/>
-										</div>
+										<UsageMeter
+											label={ui.usage}
+											percent={account.latestUsage?.usedPercent}
+										/>
 										<p className="text-xs text-muted-foreground">
-											{ui.lastMeasure}:{" "}
-											{formatDateTime(account.latestUsage?.measuredAt ?? null)}
+											<MeasurementDetails
+												measurement={account.latestUsage}
+												locale={locale}
+											/>
 										</p>
 									</div>
 
@@ -2213,7 +2208,15 @@ export function AccountsManager({ locale }: AccountsManagerProps) {
 											</td>
 											<td className="px-3 py-2">{account.priority}</td>
 											<td className="px-3 py-2">
-												{usagePercent(account).toFixed(1)}%
+												{account.latestUsage?.usedPercent != null
+													? `${account.latestUsage.usedPercent.toFixed(1)}%`
+													: "—"}
+												<p className="text-xs text-muted-foreground">
+													<MeasurementDetails
+														measurement={account.latestUsage}
+														locale={locale}
+													/>
+												</p>
 											</td>
 											<td className="px-3 py-2">
 												{formatDateTime(account.nextResetAt)}

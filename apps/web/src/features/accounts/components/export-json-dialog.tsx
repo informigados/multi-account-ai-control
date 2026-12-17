@@ -38,6 +38,7 @@ function buildExportPayload(account: AccountView) {
 					tokenCount: account.latestUsage.tokenCount,
 					creditBalance: account.latestUsage.creditBalance,
 					measuredAt: account.latestUsage.measuredAt,
+					measurementTimeKnown: account.latestUsage.measurementTimeKnown,
 					resetAt: account.latestUsage.resetAt,
 					sourceType: account.latestUsage.sourceType,
 				}

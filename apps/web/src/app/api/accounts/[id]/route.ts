@@ -5,6 +5,7 @@ import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import { normalizeTags } from "@/lib/normalization";
 import { enforceCsrfProtection } from "@/lib/security/csrf";
+import { latestMeasurement } from "@/lib/usage/measurements";
 import { accountUpdateWithControlSchema } from "@/schemas/account";
 import { Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
@@ -45,10 +46,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 					color: true,
 				},
 			},
-			usageSnapshots: {
-				orderBy: { measuredAt: "desc" },
-				take: 1,
-			},
+			usageSnapshots: latestMeasurement,
 		},
 	});
 
@@ -167,10 +165,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 						color: true,
 					},
 				},
-				usageSnapshots: {
-					orderBy: { measuredAt: "desc" },
-					take: 1,
-				},
+				usageSnapshots: latestMeasurement,
 			},
 		});
 

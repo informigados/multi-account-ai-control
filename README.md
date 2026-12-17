@@ -68,7 +68,7 @@ See the [Windows build and release guide](CONTRIBUTING.md#windows-desktop-build-
 | Account groups / folders | ✅ |
 | Import JSON/CSV (manual paste) | ✅ |
 | Export JSON, CSV, and encrypted backups | ✅ |
-| Automatic backup | Runs while the signed-in Dashboard is open |
+| Automatic backup | Runs while the desktop app is open. In web mode, keep the signed-in Dashboard open. |
 | Audit logs, notes, account detail workspace | ✅ |
 | Multi-language UI | ✅ |
 | Account recovery | Use a recovery code or request an email link by username or email when SMTP is configured |
@@ -88,7 +88,13 @@ See the [Windows build and release guide](CONTRIBUTING.md#windows-desktop-build-
 
 Use **Data** to export encrypted backups and restore them. Run a dry run first. A confirmed restore replaces the workspace data covered by the backup and preserves application user accounts. Restoring an encrypted export requires the original `APP_MASTER_KEY`.
 
-Automatic encrypted backups run from the signed-in **Dashboard** on a 24-hour interval while that page stays open. Use **Data** to view and download saved backups. Keep exported files and the corresponding encryption key in secure storage.
+Automatic encrypted backups run about every 24 hours while the desktop application is running. In web mode, keep the signed-in **Dashboard** open. Use **Data** to view and download saved backups. Keep exported files and the corresponding encryption key in secure storage.
+
+## Usage monitoring
+
+The dashboard and account details display the source and time of each reading. A reading becomes stale after 24 hours or when its recorded reset window ends. Imports without a timestamp retain their values and display an unknown measurement time. Configure alert categories under **Settings → Usage alert preferences**.
+
+To read OpenAI project activity, create an account under the OpenAI provider and set its identifier to the API project ID (`proj_…`). As a workspace administrator, open the account and select **Fetch project usage** using an OpenAI organization admin key. The pilot reads completion requests and tokens for the last 24 complete hours. The application uses the key for that request and displays the activity separately from quota readings. [OpenAI Usage API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions/)
 
 ---
 
@@ -249,6 +255,14 @@ multi-account-ai-control/
 
 ## 📝 Changelog
 
+### v1.5.0 — 2026-12-17
+
+- Show the source, original timestamp, and freshness of usage readings. Stop generating synthetic readings during automatic refresh.
+- Preview local sessions before import and preserve existing accounts when importing the same session again.
+- Add actionable usage alerts, per-user category preferences, and deduplication of quota notifications across restarts.
+- Add an OpenAI API project activity pilot for completion requests and tokens.
+- Run encrypted desktop backups independently of the selected screen and verify database upgrades from v1.4.0.
+
 ### v1.4.0 — 2026-12-17
 
 - Fixed desktop startup when stale installation resources contain a database without its matching encryption keys. Unpaired legacy files stay in place.
@@ -265,9 +279,7 @@ multi-account-ai-control/
 - Switched automatic backups to encrypted exports and excluded saved backup history from new backup payloads.
 - Updated dependencies and added automated checks for packaged startup, authentication, and restart. The Windows release workflow also verifies installation, the desktop shortcut, and uninstall.
 
-[GitHub release for v1.3.0](https://github.com/informigados/multi-account-ai-control/releases/tag/v1.3.0)
-
-### v1.2.0 — 2026-04-15 (Phase F — Premium Suite)
+### v1.2.0 — 2026-04-15
 
 - **Batch operations:** floating batch action bar for multi-select archive, delete, and export
 - **Auto-refresh:** background quota polling (configurable interval, persisted per session)
@@ -277,7 +289,7 @@ multi-account-ai-control/
 - **Local import (desktop):** Tauri `detect_local_accounts` command implemented in Rust for Gemini CLI, Codex, Zed, and Cursor; graceful web fallback with download prompt
 - **UX fixes:** Edit button now scrolls-to and highlights the form panel; archived accounts show an inline banner with a one-click Unarchive button; the archived filter is now a visible toggle button; JSON import has smart provider matching by slug/name
 
-### v1.1.0 — 2026-04-14 (Hardening & Premium UX)
+### v1.1.0 — 2026-04-14
 
 - **Security:** Fixed edge-layer route protection (proxy.ts convention), removed sensitive fields from login response, added HSTS header, improved cookie security, hardened decryptSecret, fixed tag filter to prevent pagination corruption, fixed public paths for password reset
 - **UX:** Mobile menu close button now accessible, sticky header, full i18n for idle lock screen, login auto-detects Accept-Language, proper loading skeletons for all routes

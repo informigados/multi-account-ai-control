@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { normalizeTags, toSlug } from "@/lib/normalization";
-import { normalizeUsagePayload } from "@/lib/usage/normalize";
+import { recordMeasurement } from "@/lib/usage/record-measurement";
 import type { BackupDataInput } from "@/schemas/import-export";
 import type {
 	AccountStatus,
@@ -51,6 +51,7 @@ type UsageInput = {
 	creditBalance?: number;
 	modelBreakdown?: Record<string, unknown>;
 	measuredAt?: Date;
+	measurementTimeKnown?: boolean;
 	resetAt?: Date;
 	comments?: string;
 };
@@ -402,7 +403,7 @@ export async function executeImportData(
 				throw new Error("Unable to resolve account for usage row.");
 			}
 
-			const normalized = normalizeUsagePayload({
+			await recordMeasurement(account.id, {
 				sourceType: usage.sourceType ?? "import",
 				totalQuota: usage.totalQuota,
 				usedQuota: usage.usedQuota,
@@ -414,37 +415,9 @@ export async function executeImportData(
 				creditBalance: usage.creditBalance,
 				modelBreakdown: usage.modelBreakdown,
 				measuredAt: usage.measuredAt,
+				measurementTimeKnown: usage.measurementTimeKnown,
 				resetAt: usage.resetAt,
 				comments: usage.comments,
-			});
-
-			await db.usageSnapshot.create({
-				data: {
-					accountId: account.id,
-					sourceType: normalized.sourceType,
-					totalQuota: normalized.totalQuota,
-					usedQuota: normalized.usedQuota,
-					remainingQuota: normalized.remainingQuota,
-					usedPercent: normalized.usedPercent,
-					remainingPercent: normalized.remainingPercent,
-					requestCount: normalized.requestCount,
-					tokenCount: normalized.tokenCount,
-					creditBalance: normalized.creditBalance,
-					modelBreakdownJson: normalized.modelBreakdownJson
-						? (normalized.modelBreakdownJson as Prisma.InputJsonValue)
-						: undefined,
-					measuredAt: normalized.measuredAt,
-					resetAt: normalized.resetAt,
-					comments: normalized.comments,
-				},
-			});
-
-			await db.account.update({
-				where: { id: account.id },
-				data: {
-					lastSyncAt: normalized.measuredAt,
-					nextResetAt: normalized.resetAt ?? undefined,
-				},
 			});
 
 			summary.usageSnapshots.created += 1;
@@ -634,6 +607,7 @@ export async function restoreBackupData(
 								? undefined
 								: (snapshot.modelBreakdownJson as Prisma.InputJsonValue),
 						measuredAt: snapshot.measuredAt,
+						measurementTimeKnown: snapshot.measurementTimeKnown,
 						resetAt: snapshot.resetAt ?? null,
 						comments: snapshot.comments ?? null,
 					})),

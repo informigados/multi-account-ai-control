@@ -5,11 +5,16 @@ import { AccountSecretViewer } from "@/features/accounts/components/account-secr
 import { AuditLogViewer } from "@/features/audit/components/audit-log-viewer";
 import { AccountNotesManager } from "@/features/notes/components/account-notes-manager";
 import { ProviderBrand } from "@/features/providers/components/provider-brand";
+import { MeasurementDetails } from "@/features/usage/components/measurement-details";
+import { OpenAiProjectUsage } from "@/features/usage/components/openai-project-usage";
 import { QuickUsageUpdate } from "@/features/usage/components/quick-usage-update";
+import { UsageMeter } from "@/features/usage/components/usage-meter";
 import { UsageSparkline } from "@/features/usage/components/usage-sparkline";
 import { getServerSessionUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import { pickLocaleText } from "@/lib/i18n";
+import { latestMeasurement, measuredUsage } from "@/lib/usage/measurements";
+import { openAiProjectId, openAiUsageMarker } from "@/lib/usage/openai-project";
 import { formatDateTime } from "@/lib/utils";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -35,31 +40,63 @@ export default async function AccountDetailsPage({
 		notFound();
 	}
 
-	const account = await db.account.findUnique({
-		where: { id: parsedId.data },
-		include: {
-			provider: {
-				select: {
-					id: true,
-					name: true,
-					slug: true,
-					icon: true,
-					color: true,
+	const [account, lastConnectorMeasurement] = await Promise.all([
+		db.account.findUnique({
+			where: { id: parsedId.data },
+			include: {
+				provider: {
+					select: {
+						id: true,
+						name: true,
+						slug: true,
+						icon: true,
+						color: true,
+					},
 				},
+				usageSnapshots: latestMeasurement,
 			},
-			usageSnapshots: {
-				orderBy: { measuredAt: "desc" },
-				take: 1,
+		}),
+		db.usageSnapshot.findFirst({
+			where: {
+				...measuredUsage,
+				accountId: parsedId.data,
+				sourceType: "connector",
+				measurementTimeKnown: true,
 			},
-		},
-	});
+			orderBy: latestMeasurement.orderBy,
+			select: {
+				id: true,
+				measuredAt: true,
+				resetAt: true,
+				sourceType: true,
+				comments: true,
+				requestCount: true,
+				tokenCount: true,
+				modelBreakdownJson: true,
+			},
+		}),
+	]);
 
 	if (!account) {
 		notFound();
 	}
 
 	const view = presentAccount(account);
-	const usagePercent = view.latestUsage?.usedPercent ?? 0;
+	const openAiProject =
+		["openai-chatgpt", "openai", "openai-api"].includes(
+			account.provider.slug,
+		) && openAiProjectId.test(account.identifier);
+	const projectMetadata = z
+		.object({ projectId: z.string(), start: z.number(), end: z.number() })
+		.safeParse(lastConnectorMeasurement?.modelBreakdownJson);
+	const projectReading =
+		openAiProject &&
+		lastConnectorMeasurement?.comments === openAiUsageMarker &&
+		projectMetadata.success &&
+		projectMetadata.data.projectId === account.identifier
+			? lastConnectorMeasurement
+			: null;
+	const usagePercent = view.latestUsage?.usedPercent;
 	const ui = {
 		accountDetails: text(
 			"Detalhes da Conta",
@@ -108,14 +145,7 @@ export default async function AccountDetailsPage({
 			"Uso más reciente",
 			"最近用量",
 		),
-		measured: text("Medição", "Measured", "Medición", "测量"),
 		nextReset: text("Próx. reset", "Next reset", "Próx. reinicio", "下次重置"),
-		lastSync: text(
-			"Última sincronização",
-			"Last sync",
-			"Última sincronización",
-			"最近同步",
-		),
 		accountActivity: text(
 			"Atividade da Conta",
 			"Account Activity",
@@ -238,52 +268,55 @@ export default async function AccountDetailsPage({
 					</div>
 
 					<div className="mt-4 space-y-2">
-						<div className="flex items-center justify-between text-xs text-muted-foreground">
-							<span>{ui.latestUsage}</span>
-							<span>{usagePercent.toFixed(1)}%</span>
-						</div>
-						<div className="h-2 overflow-hidden rounded-full bg-muted">
-							<div
-								className={`h-full ${
-									usagePercent >= 90
-										? "bg-danger"
-										: usagePercent >= 70
-											? "bg-warning"
-											: "bg-success"
-								}`}
-								style={{
-									width: `${Math.min(100, Math.max(0, usagePercent))}%`,
-								}}
-							/>
-						</div>
-						{/* Trend sparkline */}
-						<div className="flex items-center justify-between gap-3">
-							<UsageSparkline
-								accountId={view.id}
-								currentPercent={usagePercent}
-								width={240}
-								height={44}
-								limit={30}
-								className="flex-1"
-							/>
-							<div className="flex flex-col items-end gap-0.5 text-xs text-muted-foreground">
-								<span className="font-medium text-foreground">
-									{usagePercent.toFixed(1)}%
-								</span>
-								<span>{text("usado", "used")}</span>
+						<UsageMeter label={ui.latestUsage} percent={usagePercent} />
+						{usagePercent != null && (
+							<div className="flex items-center justify-between gap-3">
+								<UsageSparkline
+									accountId={view.id}
+									currentPercent={usagePercent}
+									measurementId={view.latestUsage?.id}
+									width={240}
+									height={44}
+									limit={30}
+									className="flex-1"
+								/>
 							</div>
-						</div>
+						)}
 						<div className="grid gap-2 text-xs text-muted-foreground md:grid-cols-3">
 							<p>
-								{ui.measured}:{" "}
-								{formatDateTime(view.latestUsage?.measuredAt ?? null)}
+								<MeasurementDetails
+									measurement={view.latestUsage}
+									locale={user.locale}
+								/>
 							</p>
 							<p>
 								{ui.nextReset}: {formatDateTime(view.nextResetAt)}
 							</p>
-							<p>
-								{ui.lastSync}: {formatDateTime(view.lastSyncAt)}
-							</p>
+							{lastConnectorMeasurement &&
+								lastConnectorMeasurement.comments !== openAiUsageMarker &&
+								lastConnectorMeasurement.id !== view.latestUsage?.id && (
+									<p>
+										{text(
+											"Última leitura via integração",
+											"Last integration reading",
+											"Última lectura de integración",
+											"最近集成读数",
+										)}
+										{" · "}
+										<MeasurementDetails
+											locale={user.locale}
+											measurement={{
+												sourceType: lastConnectorMeasurement.sourceType,
+												measuredAt:
+													lastConnectorMeasurement.measuredAt.toISOString(),
+												measurementTimeKnown: true,
+												resetAt:
+													lastConnectorMeasurement.resetAt?.toISOString() ??
+													null,
+											}}
+										/>
+									</p>
+								)}
 						</div>
 						{view.tags.length > 0 ? (
 							<div className="mt-1 flex flex-wrap gap-1">
@@ -299,6 +332,49 @@ export default async function AccountDetailsPage({
 						) : null}
 					</div>
 				</article>
+
+				{openAiProject &&
+					(projectReading ||
+						(user.role === "admin" && !account.archivedAt)) && (
+						<section className="space-y-3 rounded-xl border bg-card p-5">
+							<h2 className="font-semibold">
+								{text("Atividade do projeto OpenAI", "OpenAI project activity")}
+							</h2>
+							{projectReading && projectMetadata.success && (
+								<div className="space-y-1 text-sm">
+									<p>
+										{projectReading.tokenCount} {text("tokens", "tokens")} ·{" "}
+										{projectReading.requestCount}{" "}
+										{text("requisições", "requests")}
+									</p>
+									<p>
+										{text("Janela consultada", "Reporting window")} ·{" "}
+										{formatDateTime(
+											new Date(projectMetadata.data.start * 1000),
+										)}{" "}
+										–{" "}
+										{formatDateTime(new Date(projectMetadata.data.end * 1000))}
+									</p>
+									<p>
+										{text(
+											"Fim da última hora com atividade reportada",
+											"End of the last hour with reported activity",
+										)}{" "}
+										·{" "}
+										<time dateTime={projectReading.measuredAt.toISOString()}>
+											{formatDateTime(projectReading.measuredAt)}
+										</time>
+									</p>
+								</div>
+							)}
+							{user.role === "admin" && !account.archivedAt && (
+								<OpenAiProjectUsage
+									accountId={account.id}
+									locale={user.locale}
+								/>
+							)}
+						</section>
+					)}
 
 				<AccountSecretViewer
 					accountId={view.id}

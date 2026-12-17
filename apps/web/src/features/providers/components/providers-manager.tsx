@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationBar } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProviderBrand } from "@/features/providers/components/provider-brand";
+import { supportsLocalSession } from "@/features/providers/local-session-connectors";
 import { PROVIDER_CATALOG } from "@/features/providers/provider-catalog";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
 import {
@@ -931,6 +932,17 @@ export function ProvidersManager({ locale }: ProvidersManagerProps) {
 											</td>
 											<td className="px-3 py-2 text-muted-foreground">
 												{connectorLabel(provider.connectorType)}
+												{provider.isActive &&
+													supportsLocalSession(provider.slug) && (
+														<p className="mt-1 text-xs">
+															{text(
+																"Importa sessão no Windows",
+																"Imports sessions on Windows",
+																"Importa sesiones en Windows",
+																"支持在 Windows 导入会话",
+															)}
+														</p>
+													)}
 											</td>
 											<td className="px-3 py-2">
 												<span

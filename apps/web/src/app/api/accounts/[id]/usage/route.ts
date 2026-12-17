@@ -1,11 +1,10 @@
 import { presentUsageSnapshot } from "@/features/usage/usage-presenter";
-import { writeActivityLog } from "@/lib/audit/log";
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import { enforceCsrfProtection } from "@/lib/security/csrf";
-import { normalizeUsagePayload } from "@/lib/usage/normalize";
+import { latestMeasurement, measuredUsage } from "@/lib/usage/measurements";
+import { recordMeasurement } from "@/lib/usage/record-measurement";
 import { usageCreateSchema } from "@/schemas/usage";
-import type { Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -60,7 +59,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 	}
 
 	const snapshots = await db.usageSnapshot.findMany({
-		where: { accountId: account.id },
+		where: { accountId: account.id, ...measuredUsage },
 		take: parsedQuery.data.limit + 1,
 		...(parsedQuery.data.cursor
 			? {
@@ -68,7 +67,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 					skip: 1,
 				}
 			: {}),
-		orderBy: [{ measuredAt: "desc" }, { id: "desc" }],
+		orderBy: latestMeasurement.orderBy,
 	});
 	const hasMore = snapshots.length > parsedQuery.data.limit;
 	const slice = hasMore
@@ -108,7 +107,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
 		);
 	}
 
-	const parseResult = usageCreateSchema.safeParse(await request.json());
+	const parseResult = usageCreateSchema.safeParse(
+		await request.json().catch(() => null),
+	);
 	if (!parseResult.success) {
 		return NextResponse.json(
 			{
@@ -130,50 +131,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
 			{ status: 404 },
 		);
 	}
-
 	try {
-		const normalized = normalizeUsagePayload(parseResult.data);
-
-		const snapshot = await db.usageSnapshot.create({
-			data: {
-				accountId: account.id,
-				sourceType: normalized.sourceType,
-				totalQuota: normalized.totalQuota,
-				usedQuota: normalized.usedQuota,
-				remainingQuota: normalized.remainingQuota,
-				usedPercent: normalized.usedPercent,
-				remainingPercent: normalized.remainingPercent,
-				requestCount: normalized.requestCount,
-				tokenCount: normalized.tokenCount,
-				creditBalance: normalized.creditBalance,
-				modelBreakdownJson: normalized.modelBreakdownJson
-					? (normalized.modelBreakdownJson as Prisma.InputJsonValue)
-					: undefined,
-				measuredAt: normalized.measuredAt,
-				resetAt: normalized.resetAt,
-				comments: normalized.comments,
-			},
-		});
-
-		await db.account.update({
-			where: { id: account.id },
-			data: {
-				lastSyncAt: normalized.measuredAt,
-				nextResetAt: normalized.resetAt ?? undefined,
-			},
-		});
-
-		await writeActivityLog({
-			actorUserId: user.id,
-			entityType: "account",
-			entityId: account.id,
-			eventType: "usage_updated",
-			message: `Usage updated for ${account.displayName}`,
-			metadata: {
-				accountId: account.id,
-				usageSnapshotId: snapshot.id,
-				sourceType: snapshot.sourceType,
-			},
+		const snapshot = await recordMeasurement(account.id, parseResult.data, {
+			userId: user.id,
+			accountName: account.displayName,
 		});
 
 		return NextResponse.json(

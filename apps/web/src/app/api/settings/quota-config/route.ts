@@ -1,8 +1,10 @@
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import {
+	quotaConfigKey as KEY_QUOTA_CONFIG,
+	defaultAlertThreshold,
+} from "@/lib/usage/quota-alerts";
 import { type NextRequest, NextResponse } from "next/server";
-
-const KEY_QUOTA_CONFIG = "app.quota_config";
 
 type QuotaConfig = {
 	refreshIntervalMinutes: number;
@@ -11,7 +13,7 @@ type QuotaConfig = {
 
 const defaultConfig: QuotaConfig = {
 	refreshIntervalMinutes: 10,
-	alertThresholdPercent: 80,
+	alertThresholdPercent: defaultAlertThreshold,
 };
 
 export async function GET(request: NextRequest) {

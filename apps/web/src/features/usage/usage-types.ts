@@ -12,6 +12,7 @@ export type UsageSnapshotView = {
 	creditBalance: number | null;
 	modelBreakdown: unknown;
 	measuredAt: string;
+	measurementTimeKnown: boolean;
 	resetAt: string | null;
 	comments: string | null;
 };

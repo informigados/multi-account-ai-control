@@ -1,6 +1,7 @@
 import { writeActivityLog } from "@/lib/audit/log";
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import { measuredUsage } from "@/lib/usage/measurements";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -56,6 +57,7 @@ export async function GET(request: NextRequest) {
 			},
 		}),
 		db.usageSnapshot.findMany({
+			where: measuredUsage,
 			orderBy: { measuredAt: "desc" },
 			select: {
 				id: true,
@@ -71,6 +73,7 @@ export async function GET(request: NextRequest) {
 				creditBalance: true,
 				modelBreakdownJson: true,
 				measuredAt: true,
+				measurementTimeKnown: true,
 				resetAt: true,
 				comments: true,
 			},

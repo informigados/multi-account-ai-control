@@ -20,16 +20,19 @@
  */
 import { presentAccount } from "@/features/accounts/account-presenter";
 import { buildSecretBlob } from "@/features/accounts/secret-blob";
+import { localProviderSlugs } from "@/features/providers/local-session-connectors";
 import { writeActivityLog } from "@/lib/audit/log";
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import { enforceCsrfProtection } from "@/lib/security/csrf";
+import { latestMeasurement } from "@/lib/usage/measurements";
+import { Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 const bodySchema = z.object({
-	identifier: z.string().min(1).max(255),
-	displayName: z.string().min(1).max(255),
+	identifier: z.string().trim().min(1).max(255),
+	displayName: z.string().trim().min(1).max(255),
 	providerSlug: z
 		.string()
 		.min(1)
@@ -38,16 +41,6 @@ const bodySchema = z.object({
 	planName: z.string().max(128).optional(),
 	rawToken: z.string().min(1).max(8192).optional(),
 });
-
-// Map provider slug → provider name heuristic (for lookup)
-const SLUG_NAME_MAP: Record<string, string> = {
-	"gemini-cli": "gemini",
-	codex: "openai",
-	zed: "zed",
-	cursor: "cursor",
-	windsurf: "windsurf",
-	"github-copilot": "github",
-};
 
 export async function POST(request: NextRequest) {
 	const csrfError = enforceCsrfProtection(request);
@@ -75,60 +68,88 @@ export async function POST(request: NextRequest) {
 	const { identifier, displayName, providerSlug, planName, rawToken } =
 		parsed.data;
 
-	// Resolve provider — try exact slug match first, then name contains
-	const nameHint = SLUG_NAME_MAP[providerSlug] ?? providerSlug;
-	let provider = await db.provider.findFirst({
-		where: {
-			OR: [{ slug: providerSlug }, { slug: nameHint }],
-			isActive: true,
-		},
-		select: { id: true, name: true },
+	const slugs = localProviderSlugs(providerSlug);
+	const providers = await db.provider.findMany({
+		where: { slug: { in: [...slugs] }, isActive: true },
+		select: { id: true, slug: true },
 	});
-
-	// Fallback: name-contains (case-insensitive on the app side)
-	if (!provider) {
-		const allProviders = await db.provider.findMany({
-			where: { isActive: true },
-			select: { id: true, name: true },
-		});
-		provider =
-			allProviders.find((p) =>
-				p.name.toLowerCase().includes(nameHint.toLowerCase()),
-			) ??
-			allProviders[0] ??
-			null;
-	}
+	const provider = slugs
+		.map((slug) => providers.find((entry) => entry.slug === slug))
+		.find(Boolean);
 
 	if (!provider) {
 		return NextResponse.json(
-			{ message: "No active provider found to associate the account with." },
+			{
+				message: "No active provider matches the detected client.",
+				code: "provider_unavailable",
+			},
 			{ status: 422 },
 		);
 	}
 
-	// Build encrypted secret blob if token is provided
+	const include = {
+		provider: {
+			select: { id: true, name: true, slug: true, icon: true, color: true },
+		},
+		usageSnapshots: latestMeasurement,
+	} satisfies Prisma.AccountInclude;
+	const existing = await db.account.findFirst({
+		where: {
+			providerId: { in: providers.map((entry) => entry.id) },
+			identifier,
+		},
+		orderBy: { id: "asc" },
+		include,
+	});
+	if (existing) {
+		return NextResponse.json({
+			account: presentAccount(existing),
+			secretStored: Boolean(existing.encryptedSecretBlob),
+			created: false,
+		});
+	}
+
 	const encryptedSecretBlob = rawToken
 		? buildSecretBlob({ token: rawToken })
 		: null;
 
-	// Create account
-	const account = await db.account.create({
-		data: {
-			identifier,
-			displayName,
-			providerId: provider.id,
-			planName: planName ?? null,
-			status: "active",
-			priority: 3,
-			encryptedSecretBlob: encryptedSecretBlob ?? undefined,
-		},
-		include: {
-			provider: {
-				select: { id: true, name: true, slug: true, icon: true, color: true },
+	const account = await db.account
+		.create({
+			data: {
+				identifier,
+				displayName,
+				providerId: provider.id,
+				planName: planName ?? null,
+				status: "active",
+				priority: 3,
+				encryptedSecretBlob: encryptedSecretBlob ?? undefined,
 			},
-			usageSnapshots: { orderBy: { measuredAt: "desc" }, take: 1 },
-		},
-	});
+			include,
+		})
+		.catch((error: unknown) => {
+			if (
+				error instanceof Prisma.PrismaClientKnownRequestError &&
+				error.code === "P2002"
+			)
+				return null;
+			throw error;
+		});
+	if (!account) {
+		const matched = await db.account.findUnique({
+			where: { providerId_identifier: { providerId: provider.id, identifier } },
+			include,
+		});
+		if (!matched)
+			return NextResponse.json(
+				{ message: "Account import conflict." },
+				{ status: 409 },
+			);
+		return NextResponse.json({
+			account: presentAccount(matched),
+			secretStored: Boolean(matched.encryptedSecretBlob),
+			created: false,
+		});
+	}
 
 	await writeActivityLog({
 		actorUserId: user.id,
@@ -147,6 +168,7 @@ export async function POST(request: NextRequest) {
 		{
 			account: presentAccount(account),
 			secretStored: Boolean(encryptedSecretBlob),
+			created: true,
 		},
 		{ status: 201 },
 	);

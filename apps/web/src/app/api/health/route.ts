@@ -28,6 +28,7 @@
 import { APP_VERSION } from "@/lib/app-version";
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import { measuredUsage } from "@/lib/usage/measurements";
 import { type NextRequest, NextResponse } from "next/server";
 
 const START_TIME = Date.now();
@@ -81,8 +82,10 @@ export async function GET(request: NextRequest) {
 		db.account.count({ where: { status: "archived" } }),
 		db.provider.count(),
 		db.provider.count({ where: { isActive: true } }),
-		db.usageSnapshot.count(),
-		db.usageSnapshot.count({ where: { measuredAt: { gte: yesterday } } }),
+		db.usageSnapshot.count({ where: measuredUsage }),
+		db.usageSnapshot.count({
+			where: { ...measuredUsage, measuredAt: { gte: yesterday } },
+		}),
 		db.activityLog.count({
 			where: {
 				eventType: "quota_alert",

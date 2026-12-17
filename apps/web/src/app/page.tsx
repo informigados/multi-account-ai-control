@@ -2,12 +2,12 @@ import { AppShellHeader } from "@/components/app-shell-header";
 import { PageGuide } from "@/components/page-guide";
 import { presentAccount } from "@/features/accounts/account-presenter";
 import { ScheduledBackupRunner } from "@/features/imports-exports/components/scheduled-backup-runner";
-import { AutoSnapshotOrchestrator } from "@/features/usage/components/auto-snapshot-orchestrator";
 import { DashboardCommandCenter } from "@/features/usage/components/dashboard-command-center";
 import { presentUsageSnapshot } from "@/features/usage/usage-presenter";
 import { getServerSessionUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
 import { getDictionary, pickLocaleText } from "@/lib/i18n";
+import { latestMeasurement, measuredUsage } from "@/lib/usage/measurements";
 import { redirect } from "next/navigation";
 
 export default async function Home() {
@@ -58,14 +58,12 @@ export default async function Home() {
 						color: true,
 					},
 				},
-				usageSnapshots: {
-					orderBy: { measuredAt: "desc" },
-					take: 1,
-				},
+				usageSnapshots: latestMeasurement,
 			},
 		}),
 		db.usageSnapshot.findMany({
-			orderBy: { measuredAt: "desc" },
+			where: measuredUsage,
+			orderBy: latestMeasurement.orderBy,
 			take: 10,
 			include: {
 				account: {
@@ -124,10 +122,10 @@ export default async function Home() {
 					)}
 					items={[
 						text(
-							"Os cards superiores resumem risco operacional em tempo real por status e janela de reset.",
-							"Top cards summarize real-time operational risk by status and reset window.",
-							"Las tarjetas superiores resumen el riesgo operativo en tiempo real por estado y ventana de reinicio.",
-							"顶部卡片按状态与重置窗口实时汇总运营风险。",
+							"Os cards superiores resumem os estados registrados das contas e as janelas de reset conhecidas.",
+							"Top cards summarize recorded account status and known reset windows.",
+							"Las tarjetas superiores resumen el estado registrado de las cuentas y las ventanas de reinicio conocidas.",
+							"顶部卡片汇总已记录的账号状态和已知重置窗口。",
 						),
 						text(
 							"Barras de uso: até 69% (normal), 70-89% (atenção), 90%+ (crítico).",
@@ -143,10 +141,7 @@ export default async function Home() {
 						),
 					]}
 				/>
-				{/* Auto-snapshot polling — saves usage snapshots every N minutes */}
-				<AutoSnapshotOrchestrator accounts={accounts.map(presentAccount)} />
-				{/* Scheduled backup — creates automatic backups every 24h in web mode */}
-				<ScheduledBackupRunner />
+				{!process.env.MAAC_DESKTOP_READY_ID && <ScheduledBackupRunner />}
 				<DashboardCommandCenter
 					summary={{
 						totalAccounts,
@@ -160,6 +155,7 @@ export default async function Home() {
 					accounts={accounts.map(presentAccount)}
 					recentSnapshots={recentSnapshots.map(presentUsageSnapshot)}
 					locale={user.locale}
+					initialTime={now.getTime()}
 				/>
 			</div>
 		</main>

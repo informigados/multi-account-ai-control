@@ -1,12 +1,14 @@
 "use client";
 
+import type { AppLocale } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type UseAccountsAutoRefreshOptions = {
 	/** Interval in minutes. 0 = disabled. */
 	intervalMinutes: number;
+	locale: AppLocale;
 	/** Called on each tick. Should re-fetch account usage. */
-	onRefresh: () => Promise<void> | void;
+	onRefresh: () => Promise<boolean>;
 	/** Skip first immediate tick on mount? Default false */
 	skipInitial?: boolean;
 };
@@ -20,6 +22,7 @@ type AutoRefreshState = {
 
 export function useAccountsAutoRefresh({
 	intervalMinutes,
+	locale,
 	onRefresh,
 	skipInitial = false,
 }: UseAccountsAutoRefreshOptions): AutoRefreshState {
@@ -32,12 +35,15 @@ export function useAccountsAutoRefresh({
 	}, [onRefresh]);
 
 	// Run one tick
+	const pending = useRef(false);
 	const runTick = useCallback(async () => {
+		if (pending.current) return;
+		pending.current = true;
 		setIsRefreshing(true);
 		try {
-			await onRefreshRef.current();
-			setLastRefreshedAt(new Date());
+			if (await onRefreshRef.current()) setLastRefreshedAt(new Date());
 		} finally {
+			pending.current = false;
 			setIsRefreshing(false);
 		}
 	}, []);
@@ -57,6 +63,9 @@ export function useAccountsAutoRefresh({
 
 	// Update "X min ago" label every 30 seconds
 	useEffect(() => {
+		const relativeTime = new Intl.RelativeTimeFormat(locale.replace("_", "-"), {
+			numeric: "auto",
+		});
 		function update() {
 			if (!lastRefreshedAt) {
 				setSinceLabel("");
@@ -64,15 +73,13 @@ export function useAccountsAutoRefresh({
 			}
 			const diffMs = Date.now() - lastRefreshedAt.getTime();
 			const diffMin = Math.floor(diffMs / 60_000);
-			if (diffMin < 1) setSinceLabel("agora mesmo");
-			else if (diffMin === 1) setSinceLabel("há 1 min");
-			else setSinceLabel(`há ${diffMin} min`);
+			setSinceLabel(relativeTime.format(-Math.max(0, diffMin), "minute"));
 		}
 
 		update();
 		const id = setInterval(update, 30_000);
 		return () => clearInterval(id);
-	}, [lastRefreshedAt]);
+	}, [lastRefreshedAt, locale]);
 
 	return { lastRefreshedAt, isRefreshing, sinceLabel };
 }

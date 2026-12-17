@@ -32,6 +32,7 @@ type AccountModel = {
 		creditBalance: number | null;
 		modelBreakdownJson: unknown;
 		measuredAt: Date;
+		measurementTimeKnown: boolean;
 		resetAt: Date | null;
 		comments: string | null;
 	}>;

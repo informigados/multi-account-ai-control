@@ -7,7 +7,7 @@ export default function AccountsPageLoading() {
 				<Skeleton className="h-14 w-full rounded-xl" />
 				<div className="space-y-2">
 					<Skeleton className="h-9 w-52" />
-					<Skeleton className="h-4 w-80" />
+					<Skeleton className="h-4 w-80 max-w-full" />
 				</div>
 				<Skeleton className="h-24 w-full rounded-xl" />
 				<div className="grid gap-5 lg:grid-cols-[minmax(300px,370px),1fr]">

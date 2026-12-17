@@ -1,38 +1,23 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import {
+	type LocalSessionConnector,
+	localSessionConnectors,
+} from "@/features/providers/local-session-connectors";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
-import { useEffect, useRef, useState } from "react";
-
-/** Provider slugs that support local session import */
-export type LocalImportProvider =
-	| "gemini-cli"
-	| "codex"
-	| "zed"
-	| "cursor"
-	| "windsurf"
-	| "github-copilot";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export type DetectedLocalAccount = {
 	identifier: string;
 	displayName: string;
 	planName?: string;
-	tokenPreview?: string;
 	providerSlug: string;
-};
-
-const PROVIDER_LABELS: Record<LocalImportProvider, string> = {
-	"gemini-cli": "Gemini CLI",
-	codex: "Codex",
-	zed: "Zed",
-	cursor: "Cursor",
-	windsurf: "Windsurf",
-	"github-copilot": "GitHub Copilot",
 };
 
 type LocalImportDialogProps = {
 	locale?: AppLocale;
-	onImport?: (account: DetectedLocalAccount) => void;
+	onImport: (account: DetectedLocalAccount) => Promise<string | null>;
 };
 
 /** Checks whether we're running inside a Tauri desktop app */
@@ -45,6 +30,8 @@ function isTauri(): boolean {
 	);
 }
 
+const subscribeToDesktop = () => () => {};
+
 export function LocalImportDialog({
 	locale = "pt_BR",
 	onImport,
@@ -55,8 +42,8 @@ export function LocalImportDialog({
 		trigger: text("Importar do app local", "Import from local app"),
 		title: text("Importar sessão local", "Import local session"),
 		subtitle: text(
-			"Detecta contas já logadas nos apps AI instalados nesta máquina.",
-			"Detects accounts already logged into AI apps installed on this machine.",
+			"Confira as sessões detectadas antes de importar. Cada sessão identifica uma conta local.",
+			"Review detected sessions before importing. Each session identifies a local account.",
 		),
 		webOnly: text(
 			"Esta funcionalidade está disponível apenas no app desktop instalável.",
@@ -77,17 +64,25 @@ export function LocalImportDialog({
 		close: text("Fechar", "Close"),
 		identifier: text("Identificador:", "Identifier:"),
 		plan: text("Plano:", "Plan:"),
-		token: text("Token (prévia):", "Token (preview):"),
 		errorDetect: text("Falha ao detectar.", "Detection failed."),
+		usage: text(
+			"Dados de uso podem ser adicionados depois em Contas.",
+			"Usage data can be added later in Accounts.",
+		),
 	};
 
 	const [isOpen, setIsOpen] = useState(false);
 	const [selectedProvider, setSelectedProvider] =
-		useState<LocalImportProvider>("gemini-cli");
-	const [detected, setDetected] = useState<DetectedLocalAccount | null>(null);
+		useState<LocalSessionConnector>("gemini-cli");
+	const [detected, setDetected] = useState<DetectedLocalAccount[]>([]);
 	const [isDetecting, setIsDetecting] = useState(false);
+	const [isImporting, setIsImporting] = useState(false);
 	const [detectError, setDetectError] = useState<string | null>(null);
-	const isDesktop = isTauri();
+	const isDesktop = useSyncExternalStore(
+		subscribeToDesktop,
+		isTauri,
+		() => false,
+	);
 
 	// ─── Use native <dialog> showModal() — places dialog in the top layer ───────
 	const dialogRef = useRef<HTMLDialogElement>(null);
@@ -95,7 +90,7 @@ export function LocalImportDialog({
 	useEffect(() => {
 		if (isOpen) {
 			dialogRef.current?.showModal();
-			setDetected(null);
+			setDetected([]);
 			setDetectError(null);
 		} else {
 			dialogRef.current?.close();
@@ -110,7 +105,7 @@ export function LocalImportDialog({
 	async function detect() {
 		if (!isDesktop) return;
 		setIsDetecting(true);
-		setDetected(null);
+		setDetected([]);
 		setDetectError(null);
 		try {
 			// Access Tauri's invoke via the injected global (avoids missing @tauri-apps/api package)
@@ -126,26 +121,40 @@ export function LocalImportDialog({
 			if (!tauriInternals?.invoke) {
 				throw new Error("Tauri invoke não disponível.");
 			}
-			const result = (await tauriInternals.invoke("detect_local_accounts", {
-				provider: selectedProvider,
-			})) as DetectedLocalAccount | null;
+			const result = (await tauriInternals.invoke(
+				"detect_multiple_local_accounts",
+				{
+					provider: selectedProvider,
+				},
+			)) as DetectedLocalAccount[];
+			const unique = [
+				...new Map(
+					result.map((account) => [account.identifier, account]),
+				).values(),
+			];
 
-			if (!result) {
+			if (unique.length === 0) {
 				setDetectError(ui.noAccount);
 			} else {
-				setDetected(result);
+				setDetected(unique);
 			}
-		} catch (err) {
-			setDetectError(err instanceof Error ? err.message : ui.errorDetect);
+		} catch {
+			setDetectError(ui.errorDetect);
 		} finally {
 			setIsDetecting(false);
 		}
 	}
 
-	function handleImport() {
-		if (!detected) return;
-		onImport?.(detected);
-		setIsOpen(false);
+	async function handleImport(account: DetectedLocalAccount) {
+		setIsImporting(true);
+		setDetectError(null);
+		try {
+			const error = await onImport(account);
+			if (error) setDetectError(error);
+			else setIsOpen(false);
+		} finally {
+			setIsImporting(false);
+		}
 	}
 
 	return (
@@ -262,15 +271,20 @@ export function LocalImportDialog({
 								<select
 									id="li-provider"
 									value={selectedProvider}
-									onChange={(e) =>
-										setSelectedProvider(e.target.value as LocalImportProvider)
-									}
+									disabled={isDetecting || isImporting}
+									onChange={(e) => {
+										setSelectedProvider(
+											e.target.value as LocalSessionConnector,
+										);
+										setDetected([]);
+										setDetectError(null);
+									}}
 									className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
 								>
-									{(Object.keys(PROVIDER_LABELS) as LocalImportProvider[]).map(
-										(slug) => (
+									{Object.entries(localSessionConnectors).map(
+										([slug, connector]) => (
 											<option key={slug} value={slug}>
-												{PROVIDER_LABELS[slug]}
+												{connector.label}
 											</option>
 										),
 									)}
@@ -280,54 +294,53 @@ export function LocalImportDialog({
 							<Button
 								type="button"
 								onClick={() => void detect()}
-								disabled={isDetecting}
+								disabled={isDetecting || isImporting}
 								className="w-full"
 							>
 								{isDetecting ? ui.detecting : ui.detect}
 							</Button>
 
 							{detectError && (
-								<p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+								<output className="block rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
 									{detectError}
-								</p>
+								</output>
 							)}
 
-							{detected && (
-								<div className="rounded-lg border border-border bg-muted/30 p-3 text-xs">
+							{detected.length > 0 && (
+								<p className="text-xs text-muted-foreground">{ui.usage}</p>
+							)}
+							{detected.map((account) => (
+								<div
+									key={account.identifier}
+									className="rounded-lg border border-border bg-muted/30 p-3 text-xs"
+								>
 									<div className="space-y-1">
 										<p>
 											<span className="text-muted-foreground">
 												{ui.identifier}
 											</span>{" "}
-											<span className="font-medium">{detected.identifier}</span>
+											<span className="break-all font-medium">
+												{account.identifier}
+											</span>
 										</p>
-										{detected.planName && (
+										{account.planName && (
 											<p>
 												<span className="text-muted-foreground">{ui.plan}</span>{" "}
-												<span>{detected.planName}</span>
-											</p>
-										)}
-										{detected.tokenPreview && (
-											<p>
-												<span className="text-muted-foreground">
-													{ui.token}
-												</span>{" "}
-												<span className="font-mono">
-													{detected.tokenPreview}
-												</span>
+												<span>{account.planName}</span>
 											</p>
 										)}
 									</div>
 									<Button
 										type="button"
-										onClick={handleImport}
+										onClick={() => void handleImport(account)}
+										disabled={isImporting}
 										className="mt-3 w-full"
 										size="sm"
 									>
 										{ui.import}
 									</Button>
 								</div>
-							)}
+							))}
 						</div>
 					)}
 

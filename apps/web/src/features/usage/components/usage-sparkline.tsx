@@ -24,6 +24,7 @@ type Snapshot = {
 type UsageSparklineProps = {
 	accountId: string;
 	currentPercent: number;
+	measurementId?: string;
 	height?: number;
 	width?: number;
 	className?: string;
@@ -60,6 +61,7 @@ function colorForPercent(pct: number) {
 export function UsageSparkline({
 	accountId,
 	currentPercent,
+	measurementId,
 	height = 36,
 	width = 120,
 	className = "",
@@ -68,6 +70,7 @@ export function UsageSparkline({
 	const [points, setPoints] = useState<number[] | null>(null);
 
 	useEffect(() => {
+		void measurementId;
 		let alive = true;
 		async function load() {
 			try {
@@ -87,7 +90,7 @@ export function UsageSparkline({
 		return () => {
 			alive = false;
 		};
-	}, [accountId, limit]);
+	}, [accountId, limit, measurementId]);
 
 	// Fallback: render single-value flat line
 	const displayPoints = points ?? [currentPercent, currentPercent];

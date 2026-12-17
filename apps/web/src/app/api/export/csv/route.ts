@@ -2,6 +2,7 @@ import { buildCsv } from "@/features/imports-exports/import-export-utils";
 import { writeActivityLog } from "@/lib/audit/log";
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import { latestMeasurement } from "@/lib/usage/measurements";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -41,8 +42,7 @@ export async function GET(request: NextRequest) {
 				},
 			},
 			usageSnapshots: {
-				orderBy: { measuredAt: "desc" },
-				take: 1,
+				...latestMeasurement,
 				select: {
 					usedPercent: true,
 					remainingPercent: true,
@@ -50,6 +50,7 @@ export async function GET(request: NextRequest) {
 					remainingQuota: true,
 					totalQuota: true,
 					measuredAt: true,
+					measurementTimeKnown: true,
 					resetAt: true,
 				},
 			},
@@ -81,7 +82,9 @@ export async function GET(request: NextRequest) {
 			usedQuota: latestUsage?.usedQuota ?? "",
 			remainingQuota: latestUsage?.remainingQuota ?? "",
 			totalQuota: latestUsage?.totalQuota ?? "",
-			usageMeasuredAt: latestUsage?.measuredAt?.toISOString() ?? "",
+			usageMeasuredAt: latestUsage?.measurementTimeKnown
+				? latestUsage.measuredAt.toISOString()
+				: "",
 			usageResetAt: latestUsage?.resetAt?.toISOString() ?? "",
 		};
 	});

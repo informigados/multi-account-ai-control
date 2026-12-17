@@ -2,13 +2,14 @@
 
 import type { AccountView } from "@/features/accounts/account-types";
 import { ProviderBrand } from "@/features/providers/components/provider-brand";
+import { MeasurementDetails } from "@/features/usage/components/measurement-details";
 import { QuickUsageUpdate } from "@/features/usage/components/quick-usage-update";
+import { UsageAlerts } from "@/features/usage/components/usage-alerts";
+import { UsageMeter } from "@/features/usage/components/usage-meter";
 import { UsageSparkline } from "@/features/usage/components/usage-sparkline";
 import type { UsageSnapshotView } from "@/features/usage/usage-types";
 import { type AppLocale, pickLocaleText } from "@/lib/i18n";
-import { formatDateTime } from "@/lib/utils";
 import {
-	Activity,
 	AlertOctagon,
 	AlertTriangle,
 	CheckCircle2,
@@ -19,6 +20,7 @@ import {
 	Users,
 	XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import {
 	type CSSProperties,
 	useEffect,
@@ -63,19 +65,16 @@ type DashboardCommandCenterProps = {
 	accounts: AccountView[];
 	recentSnapshots: RecentSnapshot[];
 	locale: AppLocale;
+	initialTime: number;
 };
 
-function usagePercent(account: AccountView) {
-	return account.latestUsage?.usedPercent ?? 0;
-}
-
-function resetCountdown(value: string | null) {
+function resetCountdown(value: string | null, now: number) {
 	if (!value) return "no-reset-window";
 
 	const target = new Date(value).getTime();
 	if (Number.isNaN(target)) return "no-reset-window";
 
-	const diff = target - Date.now();
+	const diff = target - now;
 	if (diff <= 0) return "reset-window-reached";
 
 	const totalMinutes = Math.floor(diff / 60000);
@@ -268,6 +267,7 @@ export function DashboardCommandCenter({
 	accounts,
 	recentSnapshots,
 	locale,
+	initialTime,
 }: DashboardCommandCenterProps) {
 	const text = (pt: string, en: string, es?: string, zhCN?: string) =>
 		pickLocaleText(locale, { pt, en, es, zhCN });
@@ -323,12 +323,6 @@ export function DashboardCommandCenter({
 			"已到达重置窗口",
 		),
 		resetIn: text("Reset em", "Reset in", "Reinicio en", "重置于"),
-		lastMeasure: text(
-			"Última medição",
-			"Last measure",
-			"Última medición",
-			"最近测量",
-		),
 		riskQueue: text(
 			"Fila de Risco",
 			"Risk Queue",
@@ -385,22 +379,13 @@ export function DashboardCommandCenter({
 			"Puntuación de salud",
 			"健康分",
 		),
-		lastUpdated: text(
-			"Atualizado agora",
-			"Updated now",
-			"Actualizado ahora",
-			"刚刚更新",
-		),
 	};
 
 	const [accountCards, setAccountCards] = useState(accounts);
-	const [, setTick] = useState(0);
-	const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+	const [now, setNow] = useState(initialTime);
 	useEffect(() => {
-		tickRef.current = setInterval(() => setTick((n) => n + 1), 60_000);
-		return () => {
-			if (tickRef.current !== null) clearInterval(tickRef.current);
-		};
+		const timer = setInterval(() => setNow(Date.now()), 60_000);
+		return () => clearInterval(timer);
 	}, []);
 
 	function updateAccountUsage(
@@ -427,8 +412,7 @@ export function DashboardCommandCenter({
 				(a) =>
 					a.status === "warning" ||
 					a.status === "exhausted" ||
-					a.status === "error" ||
-					usagePercent(a) >= 85,
+					a.status === "error",
 			),
 		[accountCards],
 	);
@@ -436,9 +420,9 @@ export function DashboardCommandCenter({
 	const resetCountdownByAccountId = useMemo(
 		() =>
 			Object.fromEntries(
-				accountCards.map((a) => [a.id, resetCountdown(a.nextResetAt)]),
+				accountCards.map((a) => [a.id, resetCountdown(a.nextResetAt, now)]),
 			),
-		[accountCards],
+		[accountCards, now],
 	);
 
 	const healthScore = useMemo(() => computeHealthScore(summary), [summary]);
@@ -471,6 +455,12 @@ export function DashboardCommandCenter({
 
 	return (
 		<section className="space-y-5 page-enter">
+			<UsageAlerts
+				locale={locale}
+				measurementVersion={accountCards
+					.map((account) => account.latestUsage?.id)
+					.join(",")}
+			/>
 			{/* Health Score Banner — only shown when there are accounts */}
 			{summary.totalAccounts > 0 && (
 				<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-gradient-to-r from-card/90 to-card/60 px-5 py-3.5 shadow-token-sm backdrop-blur">
@@ -494,10 +484,6 @@ export function DashboardCommandCenter({
 								</span>
 							</p>
 						</div>
-					</div>
-					<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-						<Activity className="h-3.5 w-3.5 animate-pulse text-success" />
-						{ui.lastUpdated}
 					</div>
 				</div>
 			)}
@@ -533,7 +519,7 @@ export function DashboardCommandCenter({
 				})}
 			</div>
 
-			<div className="grid gap-5 xl:grid-cols-[2fr,1fr]">
+			<div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 				{/* Account cards */}
 				<article className="rounded-xl border border-border bg-card/80 p-5 shadow-token-sm backdrop-blur">
 					<div className="mb-3 flex items-center justify-between">
@@ -547,9 +533,8 @@ export function DashboardCommandCenter({
 					) : (
 						<div className="grid gap-3 md:grid-cols-2">
 							{accountCards.map((account) => {
-								const pct = usagePercent(account);
+								const pct = account.latestUsage?.usedPercent;
 								const tone = statusTone(account.status);
-								const toneC = toneClasses[tone];
 								return (
 									<article
 										key={account.id}
@@ -583,30 +568,17 @@ export function DashboardCommandCenter({
 											</span>
 										</div>
 										<div className="mt-3 space-y-1">
-											<div className="flex items-center justify-between text-xs text-muted-foreground">
-												<span>{ui.usage}</span>
-												<span className={`font-medium ${toneC.text}`}>
-													{pct.toFixed(1)}%
-												</span>
-											</div>
-											<div className="h-1.5 overflow-hidden rounded-full bg-muted">
-												<div
-													className={`progress-fill progress-dynamic h-full rounded-full ${toneC.bar}`}
-													style={
-														{
-															"--pw": `${Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, pct))}%`,
-														} as CSSProperties
-													}
+											<UsageMeter label={ui.usage} percent={pct} />
+											{pct != null && (
+												<UsageSparkline
+													accountId={account.id}
+													currentPercent={pct}
+													measurementId={account.latestUsage?.id}
+													width={160}
+													height={28}
+													limit={15}
 												/>
-											</div>
-											{/* Sparkline trend */}
-											<UsageSparkline
-												accountId={account.id}
-												currentPercent={pct}
-												width={160}
-												height={28}
-												limit={15}
-											/>
+											)}
 										</div>
 										<div className="mt-3 space-y-0.5 text-xs text-muted-foreground">
 											<p>
@@ -622,10 +594,10 @@ export function DashboardCommandCenter({
 												</span>
 											</p>
 											<p>
-												{ui.lastMeasure}:{" "}
-												{formatDateTime(
-													account.latestUsage?.measuredAt ?? null,
-												)}
+												<MeasurementDetails
+													measurement={account.latestUsage}
+													locale={locale}
+												/>
 											</p>
 										</div>
 										<div className="mt-4">
@@ -662,30 +634,36 @@ export function DashboardCommandCenter({
 									{highRiskAccounts
 										.slice(0, MAX_HIGH_RISK_ACCOUNTS_DISPLAY)
 										.map((account) => {
-											const pct = usagePercent(account);
+											const pct = account.latestUsage?.usedPercent;
 											return (
 												<li
 													key={account.id}
 													className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2"
 												>
 													<div className="min-w-0 flex-1">
-														<p className="truncate text-sm font-medium">
+														<Link
+															href={`/accounts/${account.id}`}
+															className="block truncate text-sm font-medium hover:underline"
+														>
 															{account.displayName}
-														</p>
+														</Link>
 														<p className="text-xs text-muted-foreground">
-															{statusLabel(account.status)} • {pct.toFixed(1)}%
+															{statusLabel(account.status)}
+															{pct != null && ` • ${pct.toFixed(1)}%`}
 														</p>
 													</div>
-													<div className="h-2 w-12 shrink-0 overflow-hidden rounded-full bg-muted">
-														<div
-															className={`progress-fill progress-dynamic h-full rounded-full ${pct >= 90 ? "bg-danger" : "bg-warning"}`}
-															style={
-																{
-																	"--pw": `${Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, pct))}%`,
-																} as CSSProperties
-															}
-														/>
-													</div>
+													{pct != null && (
+														<div className="h-2 w-12 shrink-0 overflow-hidden rounded-full bg-muted">
+															<div
+																className={`progress-fill progress-dynamic h-full rounded-full ${pct >= 90 ? "bg-danger" : "bg-warning"}`}
+																style={
+																	{
+																		"--pw": `${Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, pct))}%`,
+																	} as CSSProperties
+																}
+															/>
+														</div>
+													)}
 												</li>
 											);
 										})}
@@ -737,7 +715,10 @@ export function DashboardCommandCenter({
 											</span>
 										</div>
 										<p className="mt-0.5 text-xs text-muted-foreground">
-											{formatDateTime(snapshot.measuredAt)}
+											<MeasurementDetails
+												measurement={snapshot}
+												locale={locale}
+											/>
 										</p>
 									</li>
 								))}

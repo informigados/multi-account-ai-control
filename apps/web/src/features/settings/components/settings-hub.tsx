@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { TotpManager } from "@/features/auth/components/totp-manager";
 import { AccessSettings } from "@/features/settings/components/access-settings";
 import { ProviderAlertsSection } from "@/features/settings/components/provider-alerts-section";
+import { UsageAlertPreferences } from "@/features/settings/components/usage-alert-preferences";
 import { type AppLocale, getDictionary } from "@/lib/i18n";
 import {
 	BellRing,
@@ -1367,6 +1368,7 @@ export function SettingsHub({ currentUser, locale }: SettingsHubProps) {
 			) : null}
 
 			<AccessSettings locale={locale} isAdmin={isAdmin} />
+			<UsageAlertPreferences locale={locale} />
 
 			{/* ── 2FA / TOTP Manager (all users) ──────────────────────────── */}
 			<article className="min-w-0 rounded-xl border border-border bg-card/80 p-5 shadow-sm backdrop-blur">

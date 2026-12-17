@@ -6,6 +6,7 @@
  */
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import { latestMeasurement, measuredUsage } from "@/lib/usage/measurements";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -30,8 +31,13 @@ export async function GET(request: NextRequest, ctx: RouteContext) {
 	);
 
 	const snapshots = await db.usageSnapshot.findMany({
-		where: { accountId: id },
-		orderBy: { measuredAt: "desc" },
+		where: {
+			accountId: id,
+			...measuredUsage,
+			measurementTimeKnown: true,
+			usedPercent: { not: null },
+		},
+		orderBy: latestMeasurement.orderBy,
 		take: limit,
 		select: {
 			id: true,

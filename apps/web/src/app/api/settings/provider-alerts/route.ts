@@ -10,10 +10,9 @@
  */
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import { providerAlertsKey as KEY } from "@/lib/usage/quota-alerts";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-
-const KEY = "app.provider_alert_overrides";
 
 type OverrideMap = Record<string, { threshold: number }>;
 

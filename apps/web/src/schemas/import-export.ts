@@ -56,6 +56,7 @@ export const importUsageSnapshotSchema = z.object({
 	creditBalance: optionalNumber,
 	modelBreakdown: z.record(z.string(), z.unknown()).optional(),
 	measuredAt: z.coerce.date().optional(),
+	measurementTimeKnown: z.boolean().optional(),
 	resetAt: z.coerce.date().optional(),
 	comments: optionalText(2000),
 });
@@ -161,6 +162,7 @@ const backupUsageSnapshotSchema = z.object({
 	creditBalance: z.number().nullable().optional(),
 	modelBreakdownJson: z.unknown().nullable().optional(),
 	measuredAt: z.coerce.date(),
+	measurementTimeKnown: z.boolean().optional(),
 	resetAt: z.coerce.date().nullable().optional(),
 	comments: z.string().nullable().optional(),
 });

@@ -1,6 +1,7 @@
 import { presentUsageSnapshot } from "@/features/usage/usage-presenter";
 import { requireApiUser } from "@/lib/auth/require-auth";
 import { db } from "@/lib/db";
+import { latestMeasurement, measuredUsage } from "@/lib/usage/measurements";
 import { usageRecentQuerySchema } from "@/schemas/usage";
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -25,9 +26,7 @@ export async function GET(request: NextRequest) {
 	}
 
 	const snapshots = await db.usageSnapshot.findMany({
-		where: query.data.accountId
-			? { accountId: query.data.accountId }
-			: undefined,
+		where: { ...measuredUsage, accountId: query.data.accountId },
 		take: query.data.limit + 1,
 		...(query.data.cursor
 			? {
@@ -35,7 +34,7 @@ export async function GET(request: NextRequest) {
 					skip: 1,
 				}
 			: {}),
-		orderBy: [{ measuredAt: "desc" }, { id: "desc" }],
+		orderBy: latestMeasurement.orderBy,
 		include: {
 			account: {
 				select: {

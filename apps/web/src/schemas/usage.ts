@@ -17,6 +17,7 @@ export const usageCreateSchema = z
 		creditBalance: nullableNumber,
 		modelBreakdown: z.record(z.string(), z.unknown()).optional(),
 		measuredAt: z.coerce.date().optional(),
+		measurementTimeKnown: z.boolean().optional(),
 		resetAt: z.coerce.date().optional(),
 		comments: z
 			.string()

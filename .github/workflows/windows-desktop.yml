@@ -56,12 +56,14 @@ jobs:
         run: |
           $installer = Get-ChildItem releases/desktop -Recurse -Filter '*-setup.exe' | Select-Object -First 1
           if (!$installer) { throw 'Installer was not produced' }
+          $expectedVersion = (Get-Content -Raw desktop/tauri/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $installPath = Join-Path $env:RUNNER_TEMP 'maac-smoke'
           $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru -WindowStyle Hidden
           if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
           $installed = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' |
             Where-Object { $_.DisplayName -eq 'Multi Account AI Control' }
           if ($installed.Publisher -cne 'INformigados') { throw 'The installed publisher is incorrect' }
+          if ($installed.DisplayVersion -ne $expectedVersion) { throw 'The installed version is incorrect' }
           $shortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Multi Account AI Control.lnk'
           if (!(Test-Path -LiteralPath $shortcut)) { throw 'Desktop shortcut missing' }
           $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
@@ -74,7 +76,7 @@ jobs:
               if ($health.status -eq 'ok') { break }
               Start-Sleep -Seconds 1
             }
-            if ($health.status -ne 'ok') { throw 'Installed application did not start' }
+            if ($health.status -ne 'ok' -or $health.version -ne $expectedVersion) { throw 'Installed application did not start with the expected version' }
           } finally {
             if (!$application.HasExited) { $null = $application.CloseMainWindow(); $null = $application.WaitForExit(10000) }
           }

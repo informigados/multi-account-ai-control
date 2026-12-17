@@ -12,6 +12,7 @@ type UsageSnapshotModel = {
 	creditBalance: number | null;
 	modelBreakdownJson: unknown;
 	measuredAt: Date;
+	measurementTimeKnown: boolean;
 	resetAt: Date | null;
 	comments: string | null;
 	account?: {
@@ -46,6 +47,7 @@ export function presentUsageSnapshot(snapshot: UsageSnapshotModel) {
 		creditBalance: snapshot.creditBalance,
 		modelBreakdown: snapshot.modelBreakdownJson ?? null,
 		measuredAt: snapshot.measuredAt.toISOString(),
+		measurementTimeKnown: snapshot.measurementTimeKnown,
 		resetAt: toIso(snapshot.resetAt),
 		comments: snapshot.comments,
 		account: snapshot.account,
