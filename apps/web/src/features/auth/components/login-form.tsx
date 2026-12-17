@@ -1,24 +1,34 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { type AppLocale, getDictionary } from "@/lib/i18n";
+import { type AppLocale, getDictionary, pickLocaleText } from "@/lib/i18n";
 import { KeyRound, Mail } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 type LoginFormProps = {
 	locale: AppLocale;
+	desktopSetup: boolean;
+	registration: boolean;
+	emailRecovery: boolean;
 };
 
-export function LoginForm({ locale }: LoginFormProps) {
+export function LoginForm({
+	locale,
+	desktopSetup,
+	registration,
+	emailRecovery,
+}: LoginFormProps) {
 	const t = getDictionary(locale);
+	const text = (pt: string, en: string) => pickLocaleText(locale, { pt, en });
 	const router = useRouter();
 	const [identifier, setIdentifier] = useState("");
 	const [password, setPassword] = useState("");
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [showForgotPassword, setShowForgotPassword] = useState(false);
-	const [resetEmail, setResetEmail] = useState("");
+	const [resetIdentifier, setResetIdentifier] = useState("");
 	const [isSendingReset, setIsSendingReset] = useState(false);
 	const [resetFeedback, setResetFeedback] = useState<string | null>(null);
 	const [resetError, setResetError] = useState<string | null>(null);
@@ -70,19 +80,20 @@ export function LoginForm({ locale }: LoginFormProps) {
 			const response = await fetch("/api/auth/password-reset/request", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ email: resetEmail }),
+				body: JSON.stringify({ identifier: resetIdentifier }),
 			});
 
-			const payload = (await response.json().catch(() => null)) as {
-				message?: string;
-			} | null;
-
 			if (!response.ok) {
-				setResetError(payload?.message ?? t.login.resetRequestError);
+				setResetError(t.login.resetRequestError);
 				return;
 			}
 
-			setResetFeedback(payload?.message ?? t.login.resetRequestSuccess);
+			setResetFeedback(
+				text(
+					"Se a conta estiver ativa, o link será enviado ao e-mail cadastrado.",
+					"If the account is active, a link will be sent to the address on file.",
+				),
+			);
 		} catch {
 			setResetError(t.login.resetRequestError);
 		} finally {
@@ -92,6 +103,14 @@ export function LoginForm({ locale }: LoginFormProps) {
 
 	return (
 		<div className="space-y-4">
+			{desktopSetup && (
+				<p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+					{text(
+						"Primeiro acesso? Cadastre o administrador da área de trabalho.",
+						"First time here? Set up your workspace administrator.",
+					)}
+				</p>
+			)}
 			<form onSubmit={onSubmit} className="space-y-4">
 				<div className="space-y-2">
 					<label
@@ -147,7 +166,32 @@ export function LoginForm({ locale }: LoginFormProps) {
 				</Button>
 			</form>
 
-			<div className="pt-1">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+				{desktopSetup ? (
+					<Link
+						href="/desktop-setup"
+						className="text-sm text-primary hover:underline"
+						onClick={(event) => {
+							const token = new URLSearchParams(
+								window.location.hash.slice(1),
+							).get("setup");
+							if (!token) return;
+							event.preventDefault();
+							window.location.assign(
+								`/desktop-setup#${encodeURIComponent(token)}`,
+							);
+						}}
+					>
+						{text("Cadastrar administrador", "Set up administrator")}
+					</Link>
+				) : registration ? (
+					<Link
+						href="/register"
+						className="text-sm text-primary hover:underline"
+					>
+						{text("Criar conta", "Create account")}
+					</Link>
+				) : null}
 				<button
 					type="button"
 					className="text-sm text-primary hover:underline"
@@ -163,45 +207,74 @@ export function LoginForm({ locale }: LoginFormProps) {
 
 			{showForgotPassword ? (
 				<div className="rounded-lg border border-border bg-muted/30 p-3">
-					<p className="text-sm font-medium">{t.login.resetRequestTitle}</p>
-					<p className="mt-1 text-xs text-muted-foreground">
-						{t.login.resetRequestDescription}
-					</p>
-					<form className="mt-3 space-y-3" onSubmit={onRequestPasswordReset}>
-						<div className="space-y-1.5">
-							<label
-								className="text-sm text-muted-foreground"
-								htmlFor="reset-email"
+					<Link
+						href="/reset-password"
+						className="text-sm font-medium text-primary hover:underline"
+					>
+						{text("Usar código de recuperação", "Use a recovery code")}
+					</Link>
+					{!emailRecovery && (
+						<p className="mt-1 text-xs text-muted-foreground">
+							{text(
+								"O envio de e-mails depende da configuração feita pelo administrador.",
+								"Email delivery requires configuration by the administrator.",
+							)}
+						</p>
+					)}
+					{emailRecovery && (
+						<>
+							<p className="mt-3 text-sm font-medium">
+								{t.login.resetRequestTitle}
+							</p>
+							<p className="mt-1 text-xs text-muted-foreground">
+								{text(
+									"Informe seu e-mail ou usuário para receber o link no endereço cadastrado.",
+									"Enter your email or username to receive a link at the address on file.",
+								)}
+							</p>
+							<form
+								className="mt-3 space-y-3"
+								onSubmit={onRequestPasswordReset}
 							>
-								{t.login.resetRequestEmailLabel}
-							</label>
-							<input
-								id="reset-email"
-								type="email"
-								autoComplete="email"
-								value={resetEmail}
-								onChange={(event) => setResetEmail(event.target.value)}
-								className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
-								placeholder="admin@local"
-								required
-							/>
-						</div>
-						{resetFeedback ? (
-							<p className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
-								{resetFeedback}
-							</p>
-						) : null}
-						{resetError ? (
-							<p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-								{resetError}
-							</p>
-						) : null}
-						<Button type="submit" variant="outline" disabled={isSendingReset}>
-							{isSendingReset
-								? t.login.resetRequestSubmitting
-								: t.login.resetRequestSubmit}
-						</Button>
-					</form>
+								<div className="space-y-1.5">
+									<label
+										className="text-sm text-muted-foreground"
+										htmlFor="reset-email"
+									>
+										{text("Usuário ou e-mail", "Username or email")}
+									</label>
+									<input
+										id="reset-email"
+										type="text"
+										autoComplete="username"
+										value={resetIdentifier}
+										onChange={(event) => setResetIdentifier(event.target.value)}
+										className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm outline-none ring-primary transition focus:ring-2"
+										required
+									/>
+								</div>
+								{resetFeedback ? (
+									<p className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+										{resetFeedback}
+									</p>
+								) : null}
+								{resetError ? (
+									<p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+										{resetError}
+									</p>
+								) : null}
+								<Button
+									type="submit"
+									variant="outline"
+									disabled={isSendingReset}
+								>
+									{isSendingReset
+										? t.login.resetRequestSubmitting
+										: t.login.resetRequestSubmit}
+								</Button>
+							</form>
+						</>
+					)}
 				</div>
 			) : null}
 		</div>

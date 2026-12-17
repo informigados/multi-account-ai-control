@@ -3,19 +3,77 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync, backup } = require("node:sqlite");
 
-const dataRoot = process.env.MAAC_DATA_DIR;
-if (!dataRoot || !path.isAbsolute(dataRoot)) {
+const appDataRoot = process.env.MAAC_DATA_DIR;
+if (!appDataRoot || !path.isAbsolute(appDataRoot)) {
 	throw new Error("Set MAAC_DATA_DIR to an absolute path.");
 }
+const previousDatabase = path.join(__dirname, "prisma", "local.db");
+const previousSecrets = path.join(__dirname, "secrets.json");
+let legacyKeys;
+if (fs.existsSync(previousSecrets)) {
+	try {
+		legacyKeys = readSecrets(previousSecrets);
+	} catch {
+		console.error("[desktop] Leaving invalid legacy keys in the installation folder.");
+	}
+}
+let identicalLegacyCopy = false;
+
+function workspaceFingerprint(file) {
+	const database = new DatabaseSync(file, { readOnly: true });
+	const hash = createHash("sha256");
+	try {
+		const tables = database.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+		for (const table of tables) {
+			hash.update(JSON.stringify(table));
+			const name = table.name.replaceAll('"', '""');
+			for (const row of database.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).iterate()) {
+				hash.update(JSON.stringify(row));
+			}
+		}
+		return hash.digest("hex");
+	} finally {
+		database.close();
+	}
+}
+
+function resolveDataRoot() {
+	const isolated = path.join(appDataRoot, "workspace");
+	if (fs.existsSync(path.join(isolated, "secrets.json"))) return isolated;
+
+	const current = path.join(appDataRoot, "prisma", "local.db");
+	// Earlier versions could copy stale install resources into the user's data folder.
+	// Recognize an unchanged copy and start in a separate location to preserve both files.
+	if (
+		fs.existsSync(current) && fs.existsSync(previousDatabase) &&
+		!fs.existsSync(path.join(appDataRoot, "secrets.json"))
+	) {
+		try {
+			identicalLegacyCopy = workspaceFingerprint(current) === workspaceFingerprint(previousDatabase);
+			if (identicalLegacyCopy && !legacyKeys) return isolated;
+		} catch (error) {
+			console.error("[desktop] Could not compare the previous workspace:", error.message);
+		}
+	}
+	return appDataRoot;
+}
+
+const dataRoot = resolveDataRoot();
 const databasePath = path.join(dataRoot, "prisma", "local.db");
 const secretsPath = path.join(dataRoot, "secrets.json");
 
 async function restoreLegacyData() {
-	const previousDatabase = path.join(__dirname, "prisma", "local.db");
-	if (fs.existsSync(databasePath) || !fs.existsSync(previousDatabase)) return;
+	if (dataRoot !== appDataRoot || !fs.existsSync(previousDatabase) || !legacyKeys) return;
+	if (fs.existsSync(databasePath)) {
+		if (identicalLegacyCopy && !fs.existsSync(secretsPath)) {
+			fs.copyFileSync(previousSecrets, secretsPath, fs.constants.COPYFILE_EXCL);
+		}
+		return;
+	}
 
-	const previousSecrets = path.join(__dirname, "secrets.json");
-	if (fs.existsSync(previousSecrets) && !fs.existsSync(secretsPath)) {
+	if (fs.existsSync(secretsPath)) {
+		if (readSecrets(secretsPath).APP_MASTER_KEY !== legacyKeys.APP_MASTER_KEY) return;
+	} else {
 		fs.copyFileSync(previousSecrets, secretsPath, fs.constants.COPYFILE_EXCL);
 	}
 	const previous = new DatabaseSync(previousDatabase, { readOnly: true });
@@ -27,6 +85,16 @@ async function restoreLegacyData() {
 		previous.close();
 		fs.rmSync(staging, { force: true });
 	}
+}
+
+function readSecrets(file) {
+	const secrets = JSON.parse(fs.readFileSync(file, "utf8"));
+	if (typeof secrets?.APP_MASTER_KEY !== "string" || typeof secrets.SESSION_SECRET !== "string" ||
+		!(/^[a-f0-9]{64}$/i.test(secrets.APP_MASTER_KEY.trim()) || Buffer.from(secrets.APP_MASTER_KEY, "base64").length === 32) ||
+		secrets.SESSION_SECRET.trim().length < 32) {
+		throw new Error("Invalid desktop encryption keys.");
+	}
+	return secrets;
 }
 
 function configureSecrets(hasUsers) {
@@ -44,10 +112,7 @@ function configureSecrets(hasUsers) {
 		}
 	}
 
-	const secrets = JSON.parse(fs.readFileSync(secretsPath, "utf8"));
-	if (typeof secrets.APP_MASTER_KEY !== "string" || typeof secrets.SESSION_SECRET !== "string") {
-		throw new Error("Invalid desktop encryption keys.");
-	}
+	const secrets = readSecrets(secretsPath);
 	process.env.APP_MASTER_KEY = secrets.APP_MASTER_KEY;
 	process.env.SESSION_SECRET = secrets.SESSION_SECRET;
 }

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { backup, DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -24,7 +25,7 @@ async function closeRuntime() {
 	await exited;
 }
 
-async function startRuntime() {
+async function startRuntime(dataRoot = data, bundledRoot = runtime) {
 	const reservation = net.createServer();
 	reservation.listen(0, "127.0.0.1");
 	await once(reservation, "listening");
@@ -34,8 +35,8 @@ async function startRuntime() {
 	});
 	endpoint = `http://127.0.0.1:${port}`;
 	child = spawn(path.join(runtime, "node.exe"), ["start-runtime.cjs"], {
-		cwd: runtime,
-		env: { ...process.env, MAAC_DATA_DIR: data, PORT: String(port) },
+		cwd: bundledRoot,
+		env: { ...process.env, MAAC_DATA_DIR: dataRoot, PORT: String(port), SMTP_HOST: "" },
 		stdio: ["ignore", "pipe", "inherit"],
 	});
 	const output = createInterface({ input: child.stdout });
@@ -59,9 +60,9 @@ async function startRuntime() {
 	throw new Error("Desktop runtime was not ready.");
 }
 
-function post(route, body, headers = {}) {
+function post(route, body, headers = {}, method = "POST") {
 	return fetch(endpoint + route, {
-		method: "POST",
+		method,
 		headers: { "content-type": "application/json", origin: endpoint, ...headers },
 		body: JSON.stringify(body),
 		redirect: "manual",
@@ -76,13 +77,19 @@ try {
 	), false, "The installer must exclude development data and secrets.");
 	const initial = await startRuntime();
 	assert.equal(initial.mode, "setup");
+	const loginPage = await fetch(endpoint + "/login");
+	assert.equal(loginPage.status, 200);
+	assert.match(await loginPage.text(), /Cadastrar administrador/);
 	assert.equal((await fetch(endpoint + "/desktop-setup")).status, 200);
 	assert.equal((await fetch(endpoint + "/brand/logo-dark.svg")).status, 200);
 	assert.equal((await fetch(endpoint + "/favicon.svg")).status, 200);
 	assert.equal((await fetch(endpoint + "/api/health")).status, 200);
 	const admin = { email: "desktop@example.test", password, locale: "pt_BR" };
 	assert.equal((await post("/api/auth/desktop-init", admin)).status, 403);
-	assert.equal((await post("/api/auth/desktop-init", admin, initial.headers)).status, 201);
+	const created = await post("/api/auth/desktop-init", admin, initial.headers);
+	assert.equal(created.status, 201);
+	const { recoveryCode } = await created.json();
+	assert.match(recoveryCode, /^(?:[a-f0-9]{4}-){7}[a-f0-9]{4}$/);
 	assert.equal((await post("/api/auth/desktop-init", admin, initial.headers)).status, 409);
 
 	const loggedIn = await post("/api/auth/login", credentials);
@@ -95,6 +102,23 @@ try {
 		assert.ok((await response.text()).includes("<main"), page);
 	}
 
+	const member = { username: "operator", email: "member@example.test", password };
+	assert.equal((await post("/api/auth/register", member)).status, 403);
+	assert.equal((await post("/api/settings/account-access", { registration: true, emailRecovery: false }, { cookie }, "PUT")).status, 204);
+	const memberResponse = await post("/api/auth/register", { ...member, role: "admin" });
+	assert.equal(memberResponse.status, 201);
+	assert.match((await memberResponse.json()).recoveryCode, /^(?:[a-f0-9]{4}-){7}[a-f0-9]{4}$/);
+	const memberLogin = await post("/api/auth/login", { identifier: member.email, password });
+	assert.equal((await memberLogin.json()).user.role, "operator");
+	assert.equal((await post("/api/auth/password-reset/request", { identifier: member.username })).status, 503);
+
+	const newPassword = randomBytes(20).toString("base64url");
+	const reset = await post("/api/auth/password-reset/confirm", { identifier: "admin", recoveryCode, password: newPassword });
+	assert.equal(reset.status, 200);
+	assert.notEqual((await reset.json()).recoveryCode, recoveryCode);
+	assert.equal((await post("/api/auth/password-reset/confirm", { identifier: "admin", recoveryCode, password })).status, 400);
+	assert.equal((await fetch(endpoint + "/api/auth/me", { headers: { cookie } })).status, 401);
+
 	const expired = await fetch(endpoint + "/login", { headers: { cookie: "maac_session=expired" }, redirect: "manual" });
 	assert.equal(expired.status, 200);
 	const keys = await readFile(path.join(data, "secrets.json"), "utf8");
@@ -103,7 +127,7 @@ try {
 	const restarted = await startRuntime();
 	assert.equal(restarted.mode, "login");
 	assert.equal(await readFile(path.join(data, "secrets.json"), "utf8"), keys);
-	assert.equal((await post("/api/auth/login", credentials)).status, 200);
+	assert.equal((await post("/api/auth/login", { identifier: admin.email, password: newPassword })).status, 200);
 	const setup = await fetch(endpoint + "/desktop-setup", { redirect: "manual" });
 	// Next can send a client-side redirect after it has started streaming.
 	if (setup.status === 307) {
@@ -112,6 +136,32 @@ try {
 		assert.equal(setup.status, 200);
 		assert.match(await setup.text(), /NEXT_REDIRECT[^<]{0,100}\/login/);
 	}
+	await closeRuntime();
+
+	const legacyRoot = path.join(data, "legacy-resources");
+	const orphanRoot = path.join(data, "orphaned-profile");
+	await mkdir(path.join(legacyRoot, "prisma"), { recursive: true });
+	await mkdir(path.join(orphanRoot, "prisma"), { recursive: true });
+	await copyFile(path.join(runtime, "start-runtime.cjs"), path.join(legacyRoot, "start-runtime.cjs"));
+	await cp(path.join(runtime, "migrations"), path.join(legacyRoot, "migrations"), { recursive: true });
+	await symlink(path.join(runtime, "apps"), path.join(legacyRoot, "apps"), "junction");
+	const activeDatabase = path.join(orphanRoot, "prisma", "local.db");
+	const legacyDatabase = path.join(legacyRoot, "prisma", "local.db");
+	const source = new DatabaseSync(path.join(data, "prisma", "local.db"), { readOnly: true });
+	try {
+		await backup(source, legacyDatabase);
+	} finally {
+		source.close();
+	}
+	const before = await readFile(legacyDatabase);
+	assert.equal((await startRuntime(path.join(data, "fresh-profile"), legacyRoot)).mode, "setup");
+	await closeRuntime();
+
+	await copyFile(legacyDatabase, activeDatabase);
+	assert.equal((await startRuntime(orphanRoot, legacyRoot)).mode, "setup");
+	await closeRuntime();
+	assert.deepEqual(await readFile(activeDatabase), before);
+	assert.deepEqual(await readFile(legacyDatabase), before);
 	console.log("Packaged runtime passed first launch, authentication, protected pages, and restart checks.");
 } finally {
 	await closeRuntime();

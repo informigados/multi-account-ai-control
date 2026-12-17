@@ -11,7 +11,7 @@ This repository contains a local-first system that handles sensitive data (crede
 | `main` | ✅ Active |
 | Legacy branches | ⚠️ Not guaranteed |
 
-The current Windows download and its SHA-256 checksum are available on the [latest release page](https://github.com/informigados/multi-account-ai-control/releases/latest). The v1.3.0 executable is unsigned. The checksum lets you compare the downloaded file with the artifact published on the release page.
+The current Windows download and its SHA-256 checksum are available on the [latest release page](https://github.com/informigados/multi-account-ai-control/releases/latest). The setup executable is unsigned. The checksum lets you compare the downloaded file with the artifact published on the release page.
 
 ## 🚨 Reporting a Vulnerability
 
@@ -43,6 +43,7 @@ If you discover a vulnerability:
 - HMAC-SHA256-signed sessions stored in HTTP-only cookies
 - CSRF checks on protected state-changing routes
 - Re-authentication required to reveal secrets
+- Single-use recovery codes and expiring email reset links. Successful password recovery invalidates previous sessions.
 - Audit logging for critical operations
 
 The Windows desktop app runs its service on the local loopback interface and stores the database and keys in the current user's application data directory. Treat both as sensitive. Restoring an encrypted backup requires the original encryption key.

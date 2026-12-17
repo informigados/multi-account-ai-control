@@ -14,7 +14,7 @@ A local-first dashboard for managing AI provider accounts with usage tracking, a
 [![Release](https://img.shields.io/github/v/release/informigados/multi-account-ai-control)](https://github.com/informigados/multi-account-ai-control/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-[Download the Windows x64 installer](https://github.com/informigados/multi-account-ai-control/releases/download/v1.3.0/Multi.Account.AI.Control_1.3.0_x64-setup.exe) · [Release notes and SHA-256 checksum](https://github.com/informigados/multi-account-ai-control/releases/tag/v1.3.0)
+[Download the Windows x64 installer and SHA-256 checksum](https://github.com/informigados/multi-account-ai-control/releases/latest)
 
 ## ✨ Current Capabilities
 
@@ -48,9 +48,9 @@ The system runs in two modes:
 ### Install on Windows
 
 1. Run the Windows x64 setup executable. It installs for your Windows user and adds a desktop shortcut.
-2. Open **Multi Account AI Control** from the desktop or Start menu. On first launch, enter an email address, choose a password for the local `admin` account, and sign in.
+2. Open **Multi Account AI Control** from the desktop or Start menu. At the sign-in screen, choose **Set up administrator**, enter an email address and password for `admin`, and save the recovery code before signing in.
 
-The installer includes Node.js and can download Microsoft Edge WebView2 Runtime when needed. The v1.3.0 executable is unsigned. Compare its SHA-256 hash with `SHA256SUMS.txt` from the release.
+Windows lists **INformigados** as the installed app's publisher. The installer includes Node.js and can download Microsoft Edge WebView2 Runtime when needed. The executable is unsigned. Compare its SHA-256 hash with `SHA256SUMS.txt` from the release.
 
 The database and encryption keys are stored in `%LOCALAPPDATA%\com.multiaccountaicontrol.desktop`. Keep both when copying an installation or restoring its data.
 
@@ -71,7 +71,7 @@ See the [Windows build and release guide](CONTRIBUTING.md#windows-desktop-build-
 | Automatic backup | Runs while the signed-in Dashboard is open |
 | Audit logs, notes, account detail workspace | ✅ |
 | Multi-language UI | ✅ |
-| Password reset by email (requires SMTP config) | ✅ |
+| Account recovery | Use a recovery code or request an email link by username or email when SMTP is configured |
 | Idle-lock screen (configurable timeout) | ✅ |
 | TOTP code manager | Available in Settings |
 
@@ -102,6 +102,8 @@ The system includes a **protected default admin** user:
 - Its email, password, and interface language can be changed
 
 You can still create and manage additional users from the **Settings** page (admin-only user management).
+
+Open **Settings → Registration and account recovery** to generate a new recovery code using your current password. Administrators can also allow self-registration for operators and configure email recovery there. Open **Forgot password** on the sign-in screen to use the code or request a link at the address on file. On desktop, open the email link on the computer running the application.
 
 ## 🧱 Tech Stack
 
@@ -246,6 +248,13 @@ multi-account-ai-control/
 - Security policy: [SECURITY.md](SECURITY.md)
 
 ## 📝 Changelog
+
+### v1.4.0 — 2026-12-17
+
+- Fixed desktop startup when stale installation resources contain a database without its matching encryption keys. Unpaired legacy files stay in place.
+- Added administrator setup from the sign-in screen, optional operator self-registration, and one-time recovery codes. Successful recovery ends previous sessions.
+- Added email recovery by username or email, including SMTP configuration in Settings.
+- Set the Windows publisher to INformigados.
 
 ### v1.3.0 — 2026-12-17
 

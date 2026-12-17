@@ -10,7 +10,11 @@ export async function getCurrentUserFromRequest(request: NextRequest) {
 	if (!payload) return null;
 
 	const user = await db.user.findFirst({
-		where: { id: payload.sub, isActive: true },
+		where: {
+			id: payload.sub,
+			isActive: true,
+			sessionVersion: payload.sessionVersion ?? 0,
+		},
 		select: {
 			id: true,
 			username: true,

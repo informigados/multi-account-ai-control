@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { TotpManager } from "@/features/auth/components/totp-manager";
+import { AccessSettings } from "@/features/settings/components/access-settings";
 import { ProviderAlertsSection } from "@/features/settings/components/provider-alerts-section";
 import { type AppLocale, getDictionary } from "@/lib/i18n";
 import {
@@ -1364,6 +1365,8 @@ export function SettingsHub({ currentUser, locale }: SettingsHubProps) {
 					globalThreshold={80}
 				/>
 			) : null}
+
+			<AccessSettings locale={locale} isAdmin={isAdmin} />
 
 			{/* ── 2FA / TOTP Manager (all users) ──────────────────────────── */}
 			<article className="min-w-0 rounded-xl border border-border bg-card/80 p-5 shadow-sm backdrop-blur">

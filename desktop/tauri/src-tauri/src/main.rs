@@ -102,13 +102,24 @@ fn navigate_when_ready(app: &tauri::AppHandle, stdout: ChildStdout) -> Result<()
     let (Some("MAAC_START"), Some(token), Some(mode), Some(ready_id)) =
         (parts.next(), parts.next(), parts.next(), parts.next())
     else {
-        return Err("Could not initialize the local workspace. See desktop-runtime.log in the app data folder.".into());
+        let details = app
+            .path()
+            .app_local_data_dir()
+            .ok()
+            .and_then(|path| fs::read_to_string(path.join("desktop-runtime.log")).ok());
+        if details
+            .as_deref()
+            .is_some_and(|log| log.contains("The encryption keys for this database are missing."))
+        {
+            return Err("A área de trabalho existente precisa do arquivo secrets.json original para abrir o banco. O banco foi preservado. Consulte desktop-runtime.log na pasta de dados do aplicativo.".into());
+        }
+        return Err("Não foi possível iniciar a área de trabalho. Consulte desktop-runtime.log na pasta de dados do aplicativo.".into());
     };
     if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err("The local runtime supplied an invalid launch token.".into());
     }
     let endpoint = match mode {
-        "setup" => format!("/desktop-setup#{token}"),
+        "setup" => format!("/login#setup={token}"),
         "login" => "/api/auth/desktop-init".to_string(),
         _ => return Err("The local runtime supplied an invalid startup mode.".into()),
     };

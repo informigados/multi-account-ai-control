@@ -1,4 +1,5 @@
 import { writeActivityLog } from "@/lib/audit/log";
+import { accountIdentifierFilter } from "@/lib/auth/recovery-code";
 import {
 	SESSION_COOKIE_NAME,
 	createSessionToken,
@@ -14,7 +15,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 const loginSchema = z.object({
-	identifier: z.string().min(1),
+	identifier: z.string().trim().min(1).max(180),
 	password: z.string().min(1),
 });
 
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
 		const user = await db.user.findFirst({
 			where: {
 				isActive: true,
-				OR: [{ email: identifier }, { username: identifier }],
+				...accountIdentifierFilter(identifier),
 			},
 		});
 
@@ -103,7 +104,7 @@ export async function POST(request: NextRequest) {
 			message: `User ${user.username} logged in`,
 		});
 
-		const token = createSessionToken(user.id);
+		const token = createSessionToken(user.id, user.sessionVersion);
 		const response = NextResponse.json(
 			{
 				user: {

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import type { Prisma } from "@prisma/client";
 
 const PASSWORD_RESET_TTL_MINUTES = 30;
 const PASSWORD_RESET_WINDOW_MS = PASSWORD_RESET_TTL_MINUTES * 60 * 1000;
@@ -38,15 +39,19 @@ export async function issuePasswordResetToken(userId: string) {
 	return { token, expiresAt };
 }
 
-export async function consumePasswordResetToken(token: string) {
+export async function consumePasswordResetToken(
+	token: string,
+	transaction: Prisma.TransactionClient,
+) {
 	const tokenHash = hashResetToken(token);
 	const now = new Date();
 
-	const record = await db.passwordResetToken.findFirst({
+	const record = await transaction.passwordResetToken.findFirst({
 		where: {
 			tokenHash,
 			usedAt: null,
 			expiresAt: { gt: now },
+			user: { isActive: true },
 		},
 		select: {
 			id: true,
@@ -58,12 +63,12 @@ export async function consumePasswordResetToken(token: string) {
 		return null;
 	}
 
-	await db.passwordResetToken.update({
-		where: { id: record.id },
+	const update = await transaction.passwordResetToken.updateMany({
+		where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
 		data: { usedAt: now },
 	});
 
-	return record;
+	return update.count ? record : null;
 }
 
 export async function cleanupExpiredPasswordResetTokens() {

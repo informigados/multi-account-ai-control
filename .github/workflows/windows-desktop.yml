@@ -59,6 +59,9 @@ jobs:
           $installPath = Join-Path $env:RUNNER_TEMP 'maac-smoke'
           $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installPath" -Wait -PassThru -WindowStyle Hidden
           if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          $installed = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' |
+            Where-Object { $_.DisplayName -eq 'Multi Account AI Control' }
+          if ($installed.Publisher -cne 'INformigados') { throw 'The installed publisher is incorrect' }
           $shortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Multi Account AI Control.lnk'
           if (!(Test-Path -LiteralPath $shortcut)) { throw 'Desktop shortcut missing' }
           $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath

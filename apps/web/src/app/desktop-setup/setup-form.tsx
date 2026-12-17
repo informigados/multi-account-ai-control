@@ -1,7 +1,9 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import type { AppLocale } from "@/lib/i18n";
+import { RecoveryCodeCard } from "@/features/auth/components/recovery-code-card";
+import { type AppLocale, pickLocaleText } from "@/lib/i18n";
+import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
 const translations = {
@@ -64,6 +66,7 @@ export function DesktopSetupForm({ locale }: { locale: AppLocale }) {
 	] = translations[locale];
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState(false);
+	const [recoveryCode, setRecoveryCode] = useState("");
 
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -84,11 +87,30 @@ export function DesktopSetupForm({ locale }: { locale: AppLocale }) {
 				}),
 			});
 			if (!response.ok) throw new Error(String(response.status));
-			window.location.replace("/api/auth/desktop-init");
+			const result = (await response.json()) as { recoveryCode: string };
+			setRecoveryCode(result.recoveryCode);
 		} catch {
 			setError(true);
+		} finally {
 			setPending(false);
 		}
+	}
+
+	if (recoveryCode) {
+		return (
+			<div className="space-y-4">
+				<RecoveryCodeCard code={recoveryCode} locale={locale} />
+				<Link
+					href="/login"
+					className="inline-block text-sm text-primary hover:underline"
+				>
+					{pickLocaleText(locale, {
+						pt: "Ir para o login",
+						en: "Go to sign in",
+					})}
+				</Link>
+			</div>
+		);
 	}
 
 	return (

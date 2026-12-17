@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { createRecoveryCode } from "@/lib/auth/recovery-code";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/security/password";
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest) {
 	}
 
 	const passwordHash = await hashPassword(parsed.data.password);
+	const recovery = createRecoveryCode();
 	const created = await db.$transaction(async (transaction) => {
 		if (await transaction.user.findFirst({ select: { id: true } }))
 			return false;
@@ -61,11 +63,19 @@ export async function POST(request: NextRequest) {
 				email: parsed.data.email.toLowerCase(),
 				locale: parsed.data.locale,
 				passwordHash,
+				recoveryCodeHash: recovery.hash,
 				role: "admin",
 				isSystemAdmin: true,
 			},
 		});
 		return true;
 	});
-	return new NextResponse(null, { status: created ? 201 : 409 });
+	if (!created) return new NextResponse(null, { status: 409 });
+	return NextResponse.json(
+		{ recoveryCode: recovery.code },
+		{
+			status: 201,
+			headers: { "Cache-Control": "no-store" },
+		},
+	);
 }

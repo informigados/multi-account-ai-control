@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { RecoveryCodeCard } from "@/features/auth/components/recovery-code-card";
 import { DEFAULT_LOCALE, getDictionary } from "@/lib/i18n";
 import { KeyRound } from "lucide-react";
 import Link from "next/link";
@@ -14,18 +15,16 @@ export default function ResetPasswordPage() {
 
 	const [password, setPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
+	const [identifier, setIdentifier] = useState("");
+	const [code, setCode] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [success, setSuccess] = useState(false);
+	const [replacement, setReplacement] = useState("");
 
 	async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setError(null);
 
-		if (!token) {
-			setError(t.login.resetMissingToken);
-			return;
-		}
 		if (password !== confirmPassword) {
 			setError(t.login.resetPasswordsMismatch);
 			return;
@@ -36,15 +35,23 @@ export default function ResetPasswordPage() {
 			const response = await fetch("/api/auth/password-reset/confirm", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ token, password }),
+				body: JSON.stringify(
+					token
+						? { token, password }
+						: { identifier, recoveryCode: code, password },
+				),
 			});
 			if (!response.ok) {
-				const payload = (await response.json()) as { message?: string };
-				setError(payload.message ?? t.login.resetErrorGeneric);
+				setError(
+					response.status === 400
+						? "Confira o código, o usuário e a senha. O link ou código pode ter expirado ou já ter sido utilizado."
+						: t.login.resetErrorGeneric,
+				);
 				return;
 			}
 
-			setSuccess(true);
+			const result = (await response.json()) as { recoveryCode: string };
+			setReplacement(result.recoveryCode);
 		} catch {
 			setError(t.login.resetErrorGeneric);
 		} finally {
@@ -67,17 +74,44 @@ export default function ResetPasswordPage() {
 					</div>
 				</div>
 
-				{success ? (
+				{replacement ? (
 					<div className="space-y-4">
 						<p className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
 							{t.login.resetSuccess}
 						</p>
+						<RecoveryCodeCard code={replacement} locale={DEFAULT_LOCALE} />
 						<Link href="/login" className="inline-flex">
 							<Button>{t.login.resetBackToLogin}</Button>
 						</Link>
 					</div>
 				) : (
 					<form onSubmit={onSubmit} className="space-y-4">
+						{!token && (
+							<>
+								<label className="block space-y-1 text-sm">
+									<span>Nome de usuário ou e-mail</span>
+									<input
+										className="input-base"
+										autoComplete="username"
+										value={identifier}
+										onChange={(event) => setIdentifier(event.target.value)}
+										maxLength={180}
+										required
+									/>
+								</label>
+								<label className="block space-y-1 text-sm">
+									<span>Código de recuperação</span>
+									<input
+										className="input-base font-mono"
+										autoCapitalize="none"
+										value={code}
+										onChange={(event) => setCode(event.target.value)}
+										maxLength={39}
+										required
+									/>
+								</label>
+							</>
+						)}
 						<div className="space-y-2">
 							<label
 								className="text-sm text-muted-foreground"
@@ -89,6 +123,8 @@ export default function ResetPasswordPage() {
 								id="password"
 								type="password"
 								autoComplete="new-password"
+								minLength={12}
+								maxLength={72}
 								value={password}
 								onChange={(event) => setPassword(event.target.value)}
 								placeholder={t.login.resetPasswordPlaceholder}
@@ -108,6 +144,8 @@ export default function ResetPasswordPage() {
 								id="confirm-password"
 								type="password"
 								autoComplete="new-password"
+								minLength={12}
+								maxLength={72}
 								value={confirmPassword}
 								onChange={(event) => setConfirmPassword(event.target.value)}
 								placeholder={t.login.resetPasswordPlaceholder}

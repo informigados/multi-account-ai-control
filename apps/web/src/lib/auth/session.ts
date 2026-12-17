@@ -11,6 +11,7 @@ type SessionPayload = {
 	iat: number;
 	exp: number;
 	v: string;
+	sessionVersion?: number;
 };
 
 function toBase64Url(value: string): string {
@@ -27,13 +28,14 @@ function sign(payloadBase64Url: string): string {
 		.digest("base64url");
 }
 
-export function createSessionToken(userId: string): string {
+export function createSessionToken(userId: string, sessionVersion = 0): string {
 	const iat = Math.floor(Date.now() / 1000);
 	const payload: SessionPayload = {
 		sub: userId,
 		iat,
 		exp: iat + SESSION_TTL_SECONDS,
 		v: SESSION_VERSION,
+		sessionVersion,
 	};
 
 	const payloadBase64Url = toBase64Url(JSON.stringify(payload));

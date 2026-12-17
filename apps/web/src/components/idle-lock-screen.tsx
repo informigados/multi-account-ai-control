@@ -30,6 +30,7 @@ function isProtectedPath(pathname: string) {
 	return (
 		pathname !== "/login" &&
 		pathname !== "/desktop-setup" &&
+		pathname !== "/register" &&
 		pathname !== "/reset-password" &&
 		!pathname.startsWith("/reset-password/")
 	);

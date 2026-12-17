@@ -17,7 +17,12 @@ const PROTECTED_PREFIXES = [
  * Includes both exact paths and prefix matches (/reset-password/*).
  */
 function isPublicPath(pathname: string) {
-	if (pathname === "/login") return true;
+	if (
+		pathname === "/login" ||
+		pathname === "/register" ||
+		pathname === "/desktop-setup"
+	)
+		return true;
 	// Allow all reset-password sub-routes (e.g. /reset-password/confirm/[token])
 	if (
 		pathname === "/reset-password" ||

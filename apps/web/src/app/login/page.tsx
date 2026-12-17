@@ -1,5 +1,10 @@
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LoginForm } from "@/features/auth/components/login-form";
+import {
+	canSendRecoveryEmail,
+	getAccessSettings,
+} from "@/lib/auth/access-settings";
+import { db } from "@/lib/db";
 import { DEFAULT_LOCALE, getDictionary, normalizeLocale } from "@/lib/i18n";
 import { ShieldCheck } from "lucide-react";
 import { headers } from "next/headers";
@@ -36,6 +41,11 @@ export default async function LoginPage() {
 	const acceptLanguage = headerList.get("accept-language");
 	const locale = detectLocaleFromAcceptLanguage(acceptLanguage);
 	const t = getDictionary(locale);
+	const desktopSetup = Boolean(
+		process.env.MAAC_DESKTOP_TOKEN &&
+			!(await db.user.findFirst({ select: { id: true } })),
+	);
+	const access = await getAccessSettings();
 
 	return (
 		<main className="grid min-h-svh place-items-center px-4 py-8">
@@ -61,7 +71,12 @@ export default async function LoginPage() {
 					{t.login.badge}
 				</div>
 
-				<LoginForm locale={locale} />
+				<LoginForm
+					locale={locale}
+					desktopSetup={desktopSetup}
+					registration={access.registration}
+					emailRecovery={canSendRecoveryEmail(access)}
+				/>
 			</div>
 		</main>
 	);

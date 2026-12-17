@@ -42,7 +42,7 @@ export async function getRequestLocale(): Promise<AppLocale> {
 	}
 
 	const user = await db.user.findUnique({
-		where: { id: payload.sub },
+		where: { id: payload.sub, sessionVersion: payload.sessionVersion ?? 0 },
 		select: { locale: true },
 	});
 

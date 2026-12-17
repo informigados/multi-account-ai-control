@@ -1,119 +1,80 @@
 import { writeActivityLog } from "@/lib/audit/log";
+import { getRecoverySmtp } from "@/lib/auth/access-settings";
 import {
 	buildPasswordResetLink,
 	cleanupExpiredPasswordResetTokens,
 	issuePasswordResetToken,
 } from "@/lib/auth/password-reset";
+import { accountIdentifierFilter } from "@/lib/auth/recovery-code";
 import { db } from "@/lib/db";
-import { canSendEmail, sendEmail } from "@/lib/notifications/email";
+import { sendEmail } from "@/lib/notifications/email";
 import { enforceCsrfProtection } from "@/lib/security/csrf";
 import { consumeRateLimit, getClientAddress } from "@/lib/security/rate-limit";
 import { passwordResetRequestSchema } from "@/schemas/auth";
 import { type NextRequest, NextResponse } from "next/server";
 
-const genericSuccessMessage =
-	"If the email exists, a password reset link has been sent.";
-
 export async function POST(request: NextRequest) {
 	const csrfError = enforceCsrfProtection(request);
-	if (csrfError) {
-		return csrfError;
-	}
+	if (csrfError) return csrfError;
 
-	if (!canSendEmail()) {
-		return NextResponse.json(
-			{
-				message:
-					"Password reset email is unavailable. Configure SMTP_* variables first.",
-			},
-			{ status: 503 },
-		);
-	}
-
-	const parseResult = passwordResetRequestSchema.safeParse(
-		await request.json(),
+	const parsed = passwordResetRequestSchema.safeParse(
+		await request.json().catch(() => null),
 	);
-	if (!parseResult.success) {
+	if (!parsed.success) {
 		return NextResponse.json(
 			{ message: "Invalid password reset request." },
 			{ status: 400 },
 		);
 	}
 
-	const clientAddress = getClientAddress(request);
-	const rateLimitResult = consumeRateLimit({
-		key: `auth:password-reset:request:${clientAddress}`,
+	const client = getClientAddress(request);
+	const limit = consumeRateLimit({
+		key: `auth:password-reset:request:${client}`,
 		limit: 6,
-		windowMs: 10 * 60 * 1000,
+		windowMs: 600_000,
 	});
-	if (!rateLimitResult.allowed) {
-		return NextResponse.json(
-			{
-				message: `Too many password reset requests. Retry in ${rateLimitResult.retryAfterSeconds} seconds.`,
-			},
-			{
-				status: 429,
-				headers: {
-					"retry-after": String(rateLimitResult.retryAfterSeconds),
-				},
-			},
-		);
-	}
+	if (!limit.allowed)
+		return new NextResponse(null, {
+			status: 429,
+			headers: { "Retry-After": String(limit.retryAfterSeconds) },
+		});
 
-	const email = parseResult.data.email.toLowerCase();
+	const smtp = await getRecoverySmtp().catch(() => null);
+	if (!smtp) return new NextResponse(null, { status: 503 });
+
 	const user = await db.user.findFirst({
-		where: {
-			email,
-			isActive: true,
-		},
-		select: {
-			id: true,
-			email: true,
-			username: true,
-		},
+		where: { ...accountIdentifierFilter(parsed.data), isActive: true },
+		select: { id: true, email: true },
 	});
+	if (
+		user &&
+		consumeRateLimit({
+			key: `auth:password-reset:mail:${user.id}`,
+			limit: 2,
+			windowMs: 600_000,
+		}).allowed
+	) {
+		await cleanupExpiredPasswordResetTokens();
+		const { token } = await issuePasswordResetToken(user.id);
 
-	if (!user) {
-		return NextResponse.json(
-			{ ok: true, message: genericSuccessMessage },
-			{ status: 200 },
-		);
+		try {
+			await sendEmail(smtp, {
+				to: user.email,
+				subject:
+					"Multi Account AI Control - Password reset / Recuperação de acesso",
+				text: `Reset your password / Redefina sua senha:\n${buildPasswordResetLink(token)}\n\nThe link expires in 30 minutes. / O link expira em 30 minutos.\nIf you did not request this, ignore this email. / Se você não fez esse pedido, ignore este e-mail.`,
+			});
+			await writeActivityLog({
+				actorUserId: user.id,
+				entityType: "auth",
+				entityId: user.id,
+				eventType: "password_reset_requested",
+				message: "Password reset requested",
+			});
+		} catch {
+			console.error("[auth] Password reset email delivery failed.");
+		}
 	}
 
-	await cleanupExpiredPasswordResetTokens();
-	await db.passwordResetToken.deleteMany({
-		where: {
-			userId: user.id,
-			usedAt: null,
-		},
-	});
-
-	const { token, expiresAt } = await issuePasswordResetToken(user.id);
-	const resetLink = buildPasswordResetLink(token);
-
-	await sendEmail({
-		to: user.email,
-		subject: "Multi Account AI Control - Password reset",
-		text: `Hello ${user.username},\n\nUse this link to reset your password:\n${resetLink}\n\nThe link expires at ${expiresAt.toISOString()}.\nIf you did not request this, ignore this message.`,
-		html: `
-			<p>Hello ${user.username},</p>
-			<p>Use the link below to reset your password:</p>
-			<p><a href="${resetLink}">${resetLink}</a></p>
-			<p>This link expires at <strong>${expiresAt.toISOString()}</strong>.</p>
-			<p>If you did not request this, ignore this message.</p>
-		`,
-	});
-
-	await writeActivityLog({
-		actorUserId: user.id,
-		entityType: "auth",
-		entityId: user.id,
-		eventType: "password_reset_requested",
-		message: `Password reset requested for user ${user.username}`,
-	});
-
-	return NextResponse.json(
-		{ ok: true, message: genericSuccessMessage },
-		{ status: 200 },
-	);
+	return NextResponse.json({ ok: true });
 }
