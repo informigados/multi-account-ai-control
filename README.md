@@ -3,8 +3,6 @@
   <img alt="Multi Account AI Control" src="apps/web/public/brand/logo.svg" width="234">
 </picture>
 
----
-
 A local-first dashboard for managing AI provider accounts with usage tracking, audit history, and encrypted backup and restore.
 
 ![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
